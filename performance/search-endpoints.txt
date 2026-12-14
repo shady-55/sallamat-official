@@ -1,0 +1,12 @@
+# البحث والفلاتر والترتيب (قراءة بس) – بتتضاف على endpoints.txt وقت بناء اختبار الحمل
+# السطر اللي أوله # مش بيتختبر
+/api/customers?page=1&paginate=15&sort=-updated_at&filter%5Bsearch%5D=Auto
+/api/customers?page=1&paginate=15&sort=updated_at
+/api/customers?page=1&paginate=15&sort=-updated_at&filter%5Bgender%5D=%D8%A3%D9%86%D8%AB%D9%89
+/api/customers?page=1&paginate=15&sort=-updated_at&filter%5Bupdated_at%5D%5Bfrom%5D=2026-01-01&filter%5Bupdated_at%5D%5Bto%5D=2026-12-31
+/api/customer-groups?page=1&paginate=100&filter%5Bname%5D=Auto
+/api/campaign?page=1&paginate=15&sort=-created_at&filter%5Bname%5D=Auto
+/api/campaign?page=1&paginate=15&sort=created_at
+/api/campaign?page=1&paginate=15&sort=-created_at&filter%5Bdate%5D%5Bfrom%5D=2026-01-01&filter%5Bdate%5D%5Bto%5D=2026-12-31
+/api/automated-campaigns?page=1&paginate=15&sort=-created_at&filter%5Bname%5D=Auto
+/api/automated-campaigns?page=1&paginate=15&sort=created_at

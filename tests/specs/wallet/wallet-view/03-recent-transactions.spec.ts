@@ -1,5 +1,5 @@
 import { test, expect } from '../../../fixtures/wallet.fixture';
-import { apiDateToUi, parseUiDate } from '../../../pages/WalletPage';
+import { apiDateToUi, normalizeAmount, parseUiDate } from '../../../pages/WalletPage';
 
 // ============================================================
 //  المحفظة – جدول "آخر المعاملات"
@@ -30,7 +30,7 @@ test.describe('Wallet – Recent transactions', () => {
         // كل صف = المعاملة اللي في نفس المكان في الـ API
         rows.forEach((row, i) => {
             expect(row.updatedAt, `Row ${i + 1} date`).toBe(apiDateToUi(api[i].last_updated_at));
-            expect(row.amount.replace(/[\u2066-\u2069,]/g, ''), `Row ${i + 1} amount`).toContain(api[i].amount);
+            expect(normalizeAmount(row.amount), `Row ${i + 1} amount`).toContain(api[i].amount);
         });
     });
 });

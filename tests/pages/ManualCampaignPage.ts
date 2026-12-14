@@ -59,7 +59,9 @@ export class ManualCampaignPage extends BasePage {
     }
 
     async fillCampaignName(name: string) {
-        await expect(this.campaignNameInput).toBeVisible();
+        // صفحة الإنشاء بتفضل skeleton لحد ما الـ APIs بتاعتها ترجع (~4-5 ثواني على dev)
+        // ➜ الـ 5 ثواني الافتراضية مش كفاية
+        await expect(this.campaignNameInput).toBeVisible({ timeout: 30000 });
         await this.campaignNameInput.fill(name);
     }
 

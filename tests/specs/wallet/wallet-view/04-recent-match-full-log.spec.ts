@@ -1,5 +1,6 @@
 import { test, expect } from '../../../fixtures/wallet.fixture';
 import { WalletTransactionsPage, txListFrom } from '../../../pages/WalletTransactionsPage';
+import { normalizeAmount } from '../../../pages/WalletPage';
 
 // ============================================================
 //  المحفظة – آخر المعاملات = أحدث 5 في سجل المعاملات الكامل بنفس الترتيب
@@ -17,7 +18,7 @@ test.describe('Wallet – Recent transactions vs full log', () => {
 
         expect(recent.length).toBe(top5.length);
         recent.forEach((row, i) => {
-            expect(row.amount.replace(/[\u2066-\u2069,]/g, ''), `Row ${i + 1} amount`).toContain(top5[i].amount);
+            expect(normalizeAmount(row.amount), `Row ${i + 1} amount`).toContain(top5[i].amount);
         });
         // الـ API بتاع الصفحتين لازم يرجّع نفس المعاملات بنفس الترتيب
         expect(wallet.info!.recent_transactions.map((t) => t.last_updated_at))

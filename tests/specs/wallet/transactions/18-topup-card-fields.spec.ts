@@ -1,6 +1,7 @@
 import { test, expect } from '../../../fixtures/wallet.fixture';
 import { txListFrom } from '../../../pages/WalletTransactionsPage';
 import { apiDateToUi } from '../../../pages/WalletPage';
+import { printTable } from '../../../utils/printTable';
 
 // ============================================================
 //  سجل المعاملات – كارت شحن المحفظة (UC-2)
@@ -15,7 +16,8 @@ test.describe('Wallet Transactions – Top-up card', () => {
         test.skip(index < 0, 'No top-up transaction on this account');
         const api = list.transactions[index];
         const card = (await transactions.getCards())[index];
-        console.table(card);
+        const { text: _text, ...fields } = card;
+        printTable([fields]);
 
         expect(card.title).toBe('شحن المحفظة');
         expect(card.subtitle).toBe('مصدر الدفع: Shopify');
