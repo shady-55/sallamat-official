@@ -582,6 +582,7 @@ $env:HEADLESS="1"; $env:NO_PAUSE="1"; npm run test:filters
 | `capture-endpoints.js` | يفتح المتصفح ويسجّل كل GET endpoint المنصة بتطلبه وإنت بتتصفح ➜ `endpoints.txt` |
 | `build-load-test.js` | يحوّل `endpoints.txt` لـ `sallamat-load.jmx` (بياخد اللوجين والإعدادات من الـ smoke). بيتخطى export / download / logout / send، وأي سطر أوله `#` |
 | `load.bat` | يبني ملف الحمل ويشغّله: `load.bat [users] [minutes] [rampup-seconds]` – الافتراضي `5 5 60`. لوجين مرة واحدة والتوكن بيتشارك بين كل الـ users |
+| `user-journey.js` | مستخدم في المتصفح بيلف على الموقع كله (دخول ➜ ... ➜ الإعدادات) وبيقيس وقت كل خطوة ووقت الدورة الكاملة ➜ `results/user-journey-<الوقت>.html` |
 | `users.example.csv` | نموذج بيانات الدخول ➜ انسخه باسم `users.csv` |
 
 مش في git (محلي بس): `users.csv`، `results/`، `endpoints.txt`، `sallamat-load.jmx`، وملفات `.log`.
@@ -623,7 +624,7 @@ node performance/capture-endpoints.js
 
 | الملف | فيه إيه |
 |---|---|
-| `report.html` | تقرير الأتمتة (عربي، مقاس A4): ملخص تنفيذي، اللي اتعمل في كل وحدة وعدد التستات (102 تيست في 61 ملف)، بنية الإطار، **نتايج اختبارات الأداء**، تقييم أداة **e2e** كإضافة محتملة (مقارنة مع Playwright، الفوايد، المخاطر)، والتوصية بتجربة محدودة (PoC) |
+| `report.html` | تقرير الأتمتة (عربي، مقاس A4): ملخص تنفيذي، اللي اتعمل في كل وحدة وعدد التستات (153 تيست في 114 ملف)، **وحدة المحفظة** (53 تيست + 5 bugs)، بنية الإطار، **نتايج اختبارات الأداء** (لحد 100 مستخدم + Stress / CRUD / Login / سرعة الصفحات)، تقييم أداة **e2e** كإضافة محتملة (مقارنة مع Playwright، الفوايد، المخاطر)، والتوصية بتجربة محدودة (PoC) |
 | `Sallamat-Automation-Report.pdf` | نفس التقرير كـ PDF جاهز للإرسال |
 
 لو عدّلت التقرير: عدّل `report.html` وافتحه في البراوزر ← Print ← Save as PDF عشان تطلّع الـ PDF من جديد.

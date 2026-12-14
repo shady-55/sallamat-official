@@ -1,119 +1,309 @@
-// بيحوّل endpoints.txt لملف JMeter: sallamat-load.jmx (طلب لكل endpoint ➜ سطر لكل endpoint في التقرير)
+// بيبني ملفات JMeter من ملف الـ smoke:
+//   node build-load-test.js          ➜ sallamat-load.jmx   (كل الـ endpoints + البحث والفلاتر)
+//   node build-load-test.js crud     ➜ sallamat-crud.jmx   (إنشاء مجموعة ➜ بحث ➜ حذف)
+//   node build-load-test.js login    ➜ sallamat-login.jmx  (اللوجين تحت الحمل)
+//   node build-load-test.js stress <steps> <step-seconds> ➜ sallamat-stress.jmx (المستخدمين بيزيدوا على مراحل لحد ما السيستم يقع)
 const fs = require('fs');
 const path = require('path');
 
 const dir = __dirname;
-const input = path.join(dir, 'endpoints.txt');
-if (!fs.existsSync(input)) {
-    console.error('endpoints.txt not found. Run first: node performance/capture-endpoints.js');
-    process.exit(1);
-}
-
-// طلبات مش مناسبة للحمل (تصدير ملفات، خروج، أي حاجة ممكن تبعت رسائل)
-const SKIP = /(export|download|logout|signout|send)/i;
+const mode = process.argv[2] || 'load';
+const read = (name) => fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n');
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-const lines = fs.readFileSync(input, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('/'));
-const skipped = lines.filter((l) => SKIP.test(l));
-const endpoints = lines.filter((l) => !SKIP.test(l));
-if (!endpoints.length) {
-    console.error('No endpoints to test in endpoints.txt');
+const fail = (message) => {
+    console.error(message);
     process.exit(1);
-}
+};
 
-const used = new Map();
-function label(line) {
-    const [pathname, query = ''] = line.split('?');
-    let name = pathname.replace(/\/(\d+|[0-9a-f]{8}-[0-9a-f-]{27,})(?=\/|$)/gi, '/{id}');
-    const decoded = decodeURIComponent(query);
-    const filters = [...decoded.matchAll(/(?:^|&)(filter\[[^\]]+\]|sort|search)=/g)].map((m) => m[1]);
-    if (filters.length) name += ` ? ${filters.join(' + ')}`;
-    const count = (used.get(name) || 0) + 1;
-    used.set(name, count);
-    return count > 1 ? `GET ${name} #${count}` : `GET ${name}`;
-}
+if (!['load', 'crud', 'login', 'stress'].includes(mode)) fail(`Unknown mode: ${mode}`);
+if (!fs.existsSync(path.join(dir, 'users.csv'))) fail('users.csv not found. Copy users.example.csv to users.csv');
 
-const sampler = (line) => `          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="${xml(label(line))}">
-            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
-              <collectionProp name="Arguments.arguments"/>
-            </elementProp>
-            <stringProp name="HTTPSampler.domain">\${__P(api,api.demo.sallamaat.com)}</stringProp>
-            <stringProp name="HTTPSampler.path">${xml(line.replace(/\[/g, '%5B').replace(/\]/g, '%5D').replace(/ /g, '%20').replace(/\|/g, '%7C'))}</stringProp>
-            <stringProp name="HTTPSampler.method">GET</stringProp>
-            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
-            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
-          </HTTPSamplerProxy>
-          <hashTree/>`;
+const accounts = new Set(read('users.csv').split('\n').slice(1).map((l) => l.split(',')[0].trim()).filter(Boolean)).size;
+if (!accounts) fail('users.csv has no accounts');
 
-// نبني على ملف الـ smoke عشان اللوجين والإعدادات تفضل في مكان واحد
-const smoke = fs.readFileSync(path.join(dir, 'sallamat-smoke.jmx'), 'utf8').replace(/\r\n/g, '\n');
+// ============= أجزاء مشتركة من ملف الـ smoke (اللوجين والإعدادات في مكان واحد) =============
+const smoke = read('sallamat-smoke.jmx');
 const between = (from, to) => {
     const a = smoke.indexOf(from);
     const b = smoke.indexOf(to);
-    if (a < 0 || b < 0) throw new Error(`sallamat-smoke.jmx changed: cannot find ${from} / ${to}`);
+    if (a < 0 || b < 0) fail(`sallamat-smoke.jmx changed: cannot find ${from} / ${to}`);
     return smoke.slice(a, b);
 };
 
-const config = between('        <CSVDataSet', '        <OnceOnlyController');
+const config = between('        <CSVDataSet', '        <OnceOnlyController').replace(/^ {8}/gm, '      ').trimEnd();
 const loginSamplers = between('          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="01 GET csrf">', '        <GenericController')
-    .replace(/\n        <\/hashTree>\s*$/, '');
+    .replace(/\n        <\/hashTree>\s*$/, '')
+    .trimEnd();
 const apiConfig = between('          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="API headers">', '          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="04 GET customers">')
-    .replace('Bearer ${token}', 'Bearer ${__P(token,NOT_FOUND)}');
+    .trimEnd();
+const sharedTokenConfig = apiConfig.replace('Bearer ${token}', 'Bearer ${__P(token,NOT_FOUND)}');
 
-const shareToken = `          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Share token with all users">
-            <stringProp name="scriptLanguage">groovy</stringProp>
-            <stringProp name="script">props.put("token", vars.get("token") ?: "NOT_FOUND")</stringProp>
-          </JSR223PostProcessor>
-          <hashTree/>
+// لوجين مرة واحدة + مشاركة التوكن مع كل المستخدمين
+const shareToken = `            <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Share token with all users">
+              <stringProp name="scriptLanguage">groovy</stringProp>
+              <stringProp name="script">props.put("token", vars.get("token") ?: "NOT_FOUND")</stringProp>
+            </JSR223PostProcessor>
+            <hashTree/>
 `;
-// الـ extractor بتاع التوكن موجود تحت "03 GET session" ➜ نضيف بعده مشاركة التوكن
-const marker = 'testname="Session has a user">';
-const at = loginSamplers.lastIndexOf('            <ResponseAssertion', loginSamplers.indexOf(marker));
-const setupSamplers = loginSamplers.slice(0, at) + shareToken.replace(/^/gm, '  ').trimEnd() + '\n' + loginSamplers.slice(at);
+const at = loginSamplers.lastIndexOf('            <ResponseAssertion', loginSamplers.indexOf('testname="Session has a user">'));
+const setupSamplers = loginSamplers.slice(0, at) + shareToken + loginSamplers.slice(at);
 
 const loop = (loops) => `        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller">
           <boolProp name="LoopController.continue_forever">false</boolProp>
           <stringProp name="LoopController.loops">${loops}</stringProp>
         </elementProp>`;
 
-const plan = `<?xml version="1.0" encoding="UTF-8"?>
-<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
-  <hashTree>
-    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Sallamat - Load / Stress">
-      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
-        <collectionProp name="Arguments.arguments"/>
-      </elementProp>
-      <boolProp name="TestPlan.serialize_threadgroups">true</boolProp>
-    </TestPlan>
-    <hashTree>
-${config.replace(/^ {8}/gm, '      ').trimEnd()}
-      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Login once">
+const setupGroup = `      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Login once">
         <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
 ${loop(1)}
         <stringProp name="ThreadGroup.num_threads">1</stringProp>
         <stringProp name="ThreadGroup.ramp_time">1</stringProp>
       </SetupThreadGroup>
       <hashTree>
-${setupSamplers.trimEnd()}
-      </hashTree>
-      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Users">
+${setupSamplers}
+      </hashTree>`;
+
+const userGroup = ({ users, rampup, loops, duration, body }) => `      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Users">
         <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
-${loop(-1)}
-        <stringProp name="ThreadGroup.num_threads">\${__P(users,5)}</stringProp>
-        <stringProp name="ThreadGroup.ramp_time">\${__P(rampup,60)}</stringProp>
-        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+${loop(loops)}
+        <stringProp name="ThreadGroup.num_threads">${users}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${rampup}</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>${duration ? `
         <boolProp name="ThreadGroup.scheduler">true</boolProp>
-        <stringProp name="ThreadGroup.duration">\${__P(duration,300)}</stringProp>
+        <stringProp name="ThreadGroup.duration">${duration}</stringProp>` : ''}
       </ThreadGroup>
       <hashTree>
-${apiConfig.trimEnd()}
-${endpoints.map(sampler).join('\n')}
-      </hashTree>
+${body}
+      </hashTree>`;
+
+function write(file, name, groups, serialize = true) {
+    fs.writeFileSync(path.join(dir, file), `<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="${name}">
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <boolProp name="TestPlan.serialize_threadgroups">${serialize}</boolProp>
+    </TestPlan>
+    <hashTree>
+${config}
+${groups.join('\n')}
     </hashTree>
   </hashTree>
 </jmeterTestPlan>
-`;
+`);
+}
 
-fs.writeFileSync(path.join(dir, 'sallamat-load.jmx'), plan);
-console.log(`sallamat-load.jmx built with ${endpoints.length} endpoints`);
-if (skipped.length) console.log(`Skipped (not safe under load):\n  ${skipped.join('\n  ')}`);
+const sampler = ({ name, urlPath, method = 'GET', body, children = '' }) => `          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="${xml(name)}">${body ? `
+            <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                  <stringProp name="Argument.value">${xml(body)}</stringProp>
+                  <stringProp name="Argument.metadata">=</stringProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>` : `
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+              <collectionProp name="Arguments.arguments"/>
+            </elementProp>`}
+            <stringProp name="HTTPSampler.domain">\${__P(api,api.demo.sallamaat.com)}</stringProp>
+            <stringProp name="HTTPSampler.path">${xml(urlPath)}</stringProp>
+            <stringProp name="HTTPSampler.method">${method}</stringProp>
+            <boolProp name="HTTPSampler.follow_redirects">true</boolProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          </HTTPSamplerProxy>
+${children ? `          <hashTree>\n${children}\n          </hashTree>` : '          <hashTree/>'}`;
+
+// ============= الـ endpoints (للـ load والـ stress) =============
+function buildRequests() {
+    // طلبات مش مناسبة للحمل (تصدير ملفات، خروج، أي حاجة ممكن تبعت رسائل)
+    const SKIP = /(export|download|logout|signout|send|auto-sync)/i;
+    const files = ['endpoints.txt', 'search-endpoints.txt'].filter((f) => fs.existsSync(path.join(dir, f)));
+    if (!files.includes('endpoints.txt')) fail('endpoints.txt not found. Run first: node capture-endpoints.js');
+
+    const lines = [...new Set(files.flatMap((f) => read(f).split('\n')).map((l) => l.trim()).filter((l) => l.startsWith('/')))];
+    const skipped = lines.filter((l) => SKIP.test(l));
+    const endpoints = lines.filter((l) => !SKIP.test(l));
+    if (!endpoints.length) fail('No endpoints to test');
+
+    const used = new Map();
+    const label = (line) => {
+        const [pathname, query = ''] = line.split('?');
+        let name = pathname.replace(/\/(\d+|[0-9a-f]{8}-[0-9a-f-]{27,})(?=\/|$)/gi, '/{id}');
+        const params = [...new URLSearchParams(query)];
+        const parts = params
+            .filter(([k, v]) => v && (k.startsWith('filter') || k === 'search' || k === 'sort'))
+            .map(([k, v]) => (k === 'sort' ? `sort=${v}` : k));
+        if (parts.length) name += ` ? ${parts.join(' + ')}`;
+        const page = new URLSearchParams(query).get('page');
+        if (page && page !== '1') name += ` (page ${page})`;
+        const count = (used.get(name) || 0) + 1;
+        used.set(name, count);
+        return count > 1 ? `GET ${name} #${count}` : `GET ${name}`;
+    };
+
+    const requests = endpoints.map((line) => sampler({
+        name: label(line),
+        urlPath: line.replace(/\[/g, '%5B').replace(/\]/g, '%5D').replace(/ /g, '%20').replace(/\|/g, '%7C'),
+    })).join('\n');
+    return { requests, endpoints, skipped };
+}
+
+// كل لفة (كل الصفحات ورا بعض) جوه Transaction ➜ في التقرير سطر "00 Full cycle" = وقت الدورة الكاملة لكل مستخدم
+// من غير وقت التفكير (includeTimers = false)
+const fullCycle = (requests) => `          <TransactionController guiclass="TransactionControllerGui" testclass="TransactionController" testname="00 Full cycle (all pages, no think time)">
+            <boolProp name="TransactionController.includeTimers">false</boolProp>
+            <boolProp name="TransactionController.parent">false</boolProp>
+          </TransactionController>
+          <hashTree>
+${requests}
+          </hashTree>`;
+
+// ============= load =============
+function buildLoad() {
+    const built = buildRequests();
+    const { endpoints, skipped } = built;
+    const requests = fullCycle(built.requests);
+    const timing = { users: '${__P(users,5)}', rampup: '${__P(rampup,60)}', loops: -1, duration: '${__P(duration,300)}' };
+
+    if (accounts > 1) {
+        // أكتر من حساب ➜ كل مستخدم يعمل لوجين بحسابه (مرة واحدة)
+        const login = `        <OnceOnlyController guiclass="OnceOnlyControllerGui" testclass="OnceOnlyController" testname="Login (own account)"/>
+        <hashTree>
+          <ResultAction guiclass="StatusActionGui" testclass="ResultAction" testname="Stop this user if login fails">
+            <intProp name="OnError.action">1</intProp>
+          </ResultAction>
+          <hashTree/>
+${loginSamplers}
+        </hashTree>
+        <GenericController guiclass="LogicControllerGui" testclass="GenericController" testname="Pages"/>
+        <hashTree>
+${apiConfig}
+${requests}
+        </hashTree>`;
+        write('sallamat-load.jmx', 'Sallamat - Load (multiple accounts)', [userGroup({ ...timing, body: login })]);
+        console.log(`Multiple accounts mode: ${accounts} accounts, each user logs in once`);
+    } else {
+        write('sallamat-load.jmx', 'Sallamat - Load / Stress', [setupGroup, userGroup({ ...timing, body: `${sharedTokenConfig}\n${requests}` })]);
+    }
+    console.log(`sallamat-load.jmx built with ${endpoints.length} endpoints`);
+    if (skipped.length) console.log(`Skipped (not safe under load):\n  ${skipped.join('\n  ')}`);
+}
+
+// ============= crud: مجموعات العملاء بس، وبيمسح اللي هو عمله بس =============
+function buildCrud() {
+    const newName = `          <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="Unique group name">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">vars.put("groupName", "PERF_" + System.currentTimeMillis() + "_" + ctx.getThreadNum()); vars.put("groupId", "NOT_FOUND")</stringProp>
+          </JSR223PreProcessor>
+          <hashTree/>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JSON body">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="" elementType="Header">
+                <stringProp name="Header.name">Content-Type</stringProp>
+                <stringProp name="Header.value">application/json</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>`;
+    // الـ id بيتاخد من الصف اللي اسمه مطابق للاسم اللي اتعمل دلوقتي ➜ مستحيل يمسح مجموعة تانية
+    const findId = `          <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="Id of my group only">
+            <stringProp name="JSONPostProcessor.referenceNames">groupId</stringProp>
+            <stringProp name="JSONPostProcessor.jsonPathExprs">$.data.data[?(@.name=='\${groupName}')].id</stringProp>
+            <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
+            <stringProp name="JSONPostProcessor.defaultValues">NOT_FOUND</stringProp>
+          </JSONPostProcessor>
+          <hashTree/>`;
+    // 201 مقبول كمان للإنشاء
+    const requests = [
+        sampler({ name: 'POST create group', urlPath: '/api/customer-groups', method: 'POST', body: '{"name":"${groupName}"}', children: newName }),
+        sampler({ name: 'GET search created group', urlPath: '/api/customer-groups?page=1&paginate=100&filter%5Bname%5D=${groupName}', children: findId }),
+        `          <IfController guiclass="IfControllerPanel" testclass="IfController" testname="Only if my group was found">
+            <stringProp name="IfController.condition">\${__groovy(vars.get("groupId") != "NOT_FOUND")}</stringProp>
+            <boolProp name="IfController.useExpression">true</boolProp>
+          </IfController>
+          <hashTree>
+${sampler({ name: 'DELETE my group', urlPath: '/api/customer-groups/${groupId}', method: 'DELETE' })}
+          </hashTree>`,
+    ].join('\n');
+
+    const headers = sharedTokenConfig
+        .replace('<stringProp name="1">200</stringProp>', '<stringProp name="1">2\\d\\d</stringProp>')
+        .replace('<intProp name="Assertion.test_type">8</intProp>', '<intProp name="Assertion.test_type">1</intProp>');
+
+    write('sallamat-crud.jmx', 'Sallamat - Create and delete groups', [
+        setupGroup,
+        userGroup({ users: '${__P(users,1)}', rampup: '${__P(rampup,5)}', loops: '${__P(loops,3)}', body: `${headers}\n${requests}` }),
+    ]);
+    console.log('sallamat-crud.jmx built');
+}
+
+// ============= login =============
+function buildLogin() {
+    write('sallamat-login.jmx', 'Sallamat - Login under load', [
+        userGroup({ users: '${__P(users,3)}', rampup: '${__P(rampup,60)}', loops: 1, body: loginSamplers.replace(/^ {2}/gm, '') }),
+    ]);
+    console.log(`sallamat-login.jmx built (${accounts} account(s) in users.csv)`);
+    if (accounts === 1) console.log('WARNING: one account only. Many logins in a short time get rejected, keep users low and ramp-up long.');
+}
+
+// ============= stress: المستخدمين بيزيدوا على مراحل لحد ما الأخطاء تعدي الحد =============
+function buildStress() {
+    const steps = Number(process.argv[3] || 6);
+    const stepSeconds = Number(process.argv[4] || 120);
+    if (!Number.isInteger(steps) || steps < 1 || steps > 20) fail('steps must be 1-20');
+    if (!Number.isInteger(stepSeconds) || stepSeconds < 30) fail('step seconds must be 30 or more');
+    const { requests, endpoints, skipped } = buildRequests();
+
+    // كل 50 طلب: لو نسبة الأخطاء عدّت maxerrors% ➜ الاختبار بيقف لوحده (دي نقطة الانهيار)
+    const guardScript = `def max = props.getProperty("maxerrors", "10") as double
+synchronized (props) {
+    long n = (props.getProperty("stress.n", "0") as long) + 1
+    long e = (props.getProperty("stress.e", "0") as long) + (sampleResult.isSuccessful() ? 0 : 1)
+    if (n >= 50) {
+        double rate = e * 100.0 / n
+        int active = org.apache.jmeter.threads.JMeterContextService.getNumberOfThreads()
+        log.info(String.format("STRESS window: %d users, %.1f%% errors", active, rate))
+        if (rate > max && props.getProperty("stress.stopped") == null) {
+            props.setProperty("stress.stopped", "1")
+            String msg = String.format("STRESS STOP: %.1f%% errors with %d active users (limit %.0f%%)", rate, active, max)
+            log.warn(msg)
+            println("\\n" + msg)
+            sampleResult.setStopTest(true)
+        }
+        n = 0
+        e = 0
+    }
+    props.setProperty("stress.n", n as String)
+    props.setProperty("stress.e", e as String)
+}`;
+    const guard = `          <JSR223Listener guiclass="TestBeanGUI" testclass="JSR223Listener" testname="Stop when errors pass the limit">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script">${xml(guardScript)}</stringProp>
+          </JSR223Listener>
+          <hashTree/>`;
+
+    // الـ setup (اللوجين) بيخلص الأول، وبعدين كل مرحلة بتبدأ بعد اللي قبلها بـ stepSeconds وكلهم بيخلصوا مع بعض
+    const groups = [setupGroup];
+    for (let i = 1; i <= steps; i++) {
+        const group = userGroup({
+            users: '${__P(stepusers,5)}',
+            rampup: '${__P(rampup,10)}',
+            loops: -1,
+            duration: String((steps - i + 1) * stepSeconds),
+            body: `${sharedTokenConfig}\n${guard}\n${requests}`,
+        })
+            .replace('testname="Users"', `testname="Step ${i}"`)
+            .replace('<stringProp name="ThreadGroup.duration">', `<stringProp name="ThreadGroup.delay">${(i - 1) * stepSeconds}</stringProp>\n        <stringProp name="ThreadGroup.duration">`);
+        groups.push(group);
+    }
+    write('sallamat-stress.jmx', 'Sallamat - Stress (step load)', groups, false);
+    console.log(`sallamat-stress.jmx built: ${steps} steps x ${stepSeconds}s, ${endpoints.length} endpoints`);
+    if (skipped.length) console.log(`Skipped (not safe under load):\n  ${skipped.join('\n  ')}`);
+}
+
+({ load: buildLoad, crud: buildCrud, login: buildLogin, stress: buildStress })[mode]();

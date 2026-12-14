@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { BasePage } from './BasePage';
 import { WALLET_BASE_URL } from '../utils/env';
+import { printTable } from '../utils/printTable';
 
 /** معاملة زي ما بترجع من الـ API (/api/wallet/show و /api/wallet/transactions) */
 export type WalletTransaction = {
@@ -26,11 +27,20 @@ export type WalletInfo = {
 };
 
 /**
- * المبلغ من النص المعروض ➜ رقم.
- * الموقع بيحط حروف اتجاه مخفية (⁦ ⁩) حوالين الرقم، وبيكتب الآلاف بفاصلة: "⁦+1,500.00⁩ ج.م" ➜ 1500
+ * توحيد نص المبلغ المعروض عشان يتقارن بقيمة الـ API.
+ * بيشيل حروف الاتجاه المخفية (⁦ ⁩ LRM RLM) وفاصلة الآلاف، وبيحوّل علامة الطرح الرياضية
+ * "−" (U+2212) اللي الموقع بيعرض بيها السالب لـ "-" العادية اللي في الـ API:
+ * "⁦−1,070.00⁩ ج.م" ➜ "-1070.00 ج.م"
+ */
+export function normalizeAmount(text: string): string {
+    return text.replace(/[⁦-⁩‎‏,]/g, '').replace(/−/g, '-');
+}
+
+/**
+ * المبلغ من النص المعروض ➜ رقم: "⁦+1,500.00⁩ ج.م" ➜ 1500 ، "−70.00 ج.م" ➜ -70
  */
 export function parseAmount(text: string): number {
-    const clean = text.replace(/[⁦-⁩‎‏]/g, '').replace(/,/g, '');
+    const clean = normalizeAmount(text);
     const match = clean.match(/[-+]?\d+(\.\d+)?/);
     if (!match) throw new Error(`No amount found in "${text}"`);
     return Number(match[0]);
@@ -138,13 +148,12 @@ export class WalletPage extends BasePage {
     /** يطبع الكروت وآخر المعاملات في التيرمنال */
     async printSummary(title: string) {
         console.log(`\n💰 ${title}`);
-        console.table({
+        printTable([{
             'الرصيد المتاح': await this.getCardAmount('الرصيد المتاح'),
             'إجمالي المبالغ المضافة': await this.getCardAmount('إجمالي المبالغ المضافة'),
             'إجمالي المبالغ المخصومة': await this.getCardAmount('إجمالي المبالغ المخصومة'),
-        });
-        const rows = await this.getRecentRows();
-        if (rows.length) console.table(rows);
+        }]);
+        printTable(await this.getRecentRows(), ['type', 'status', 'amount', 'updatedAt']);
     }
 }
 

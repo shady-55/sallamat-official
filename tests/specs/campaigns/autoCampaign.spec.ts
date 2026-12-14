@@ -6,7 +6,7 @@ import testData from '../../testdata/testdata.json';
 // ============================================================
 //  إنشاء حملة تلقائية
 //  Flow: تسجيل دخول ➜ الحملات التلقائية ➜ إنشاء حملة تلقائية ➜ الاسم ➜ الوصف ➜
-//        العنصر (p) ➜ القالب fffffffffffff + الشيك بوكس ➜ التالي ➜ تفعيل الحملة
+//        العنصر (p) ➜ قالب عشوائي + الشيك بوكس ➜ التالي ➜ تفعيل الحملة
 // ============================================================
 test.describe('Auto Campaign', () => {
 
@@ -38,10 +38,17 @@ test.describe('Auto Campaign', () => {
     test('Create auto campaign successfully', async () => {
         const result = await autoCampaignPage.createAutoCampaign({
             description: 'Automated auto-campaign description',
-            templateName: AutoCampaignPage.DEFAULT_TEMPLATE_NAME, // fffffffffffff دايمًا
+            // من غير templateName ➜ بيختار قالب عشوائي من الصفحة اللي بتفتح
         });
 
         console.log('📋 Campaign data:', JSON.stringify(result, null, 2));
-        expect(result.templateName).toBe('fffffffffffff');
+        expect(result.templateName).not.toBe('');
+
+        // الحملة اتعملت في الليست
+        await autoCampaignPage.openAutoCampaigns();
+        await expect(autoCampaignPage.page.locator('tr', { hasText: result.name }).first()).toBeVisible({ timeout: 15000 });
+
+        // Cleanup: نوقف الحملة عشان الحدث يرجع متاح للرن الجاي (كل حدث = حملة نشطة واحدة)
+        await autoCampaignPage.stopCampaign(result.name);
     });
 });

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, type Response } from '@playwright/test
 import { BasePage } from './BasePage';
 import { parseAmount, type WalletTransaction } from './WalletPage';
 import { WALLET_BASE_URL } from '../utils/env';
+import { printTable } from '../utils/printTable';
 
 /** أسماء الفلاتر زي ما هي مكتوبة فوق كل فلتر في الصفحة */
 export type TxFilterLabel =
@@ -242,10 +243,18 @@ export class WalletTransactionsPage extends BasePage {
     async printCards(title: string) {
         const cards = await this.getCards();
         console.log(`\n🧾 ${title} – ${cards.length} card(s)`);
-        if (cards.length) {
-            console.table(cards.map(({ title: t, status, createdAt, updatedAt, reference, amount }) =>
-                ({ type: t, status, createdAt, updatedAt, reference, amount })));
-        }
+        // كارت الحملة: العنوان = اسم الحملة والـ subtitle = "خصم حملة" ➜ النوع في عمود والاسم/المرجع في عمود
+        printTable(cards.map((c) => {
+            const isTopUp = !!c.reference;
+            return {
+                type: isTopUp ? c.title : c.subtitle,
+                status: c.status,
+                amount: c.amount,
+                createdAt: c.createdAt,
+                updatedAt: c.updatedAt,
+                'reference / campaign': isTopUp ? c.reference : c.title,
+            };
+        }));
     }
 }
 

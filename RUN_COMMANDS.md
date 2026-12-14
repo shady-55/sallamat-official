@@ -221,9 +221,18 @@ npx playwright test tests/specs/ads/filters/04-inactive.spec.ts
 ## 👥 Customers
 
 ```bash
-# رفع عملاء من Excel (بيطبع Payload / Preview / Response كاملين)
+# رفع عملاء من Excel: الافتراضي 20 عميل (10 ذكر + 10 انثي)
 npx playwright test tests/specs/customers/uploadCustomers.spec.ts
+
+# عدد تاني (من 2 لـ 200، نصهم ذكر ونصهم انثي) – PowerShell
+$env:CUSTOMERS_COUNT="50"; npx playwright test tests/specs/customers/uploadCustomers.spec.ts
+Remove-Item Env:CUSTOMERS_COUNT
 ```
+
+> الأسماء `Auto Customer <stamp>_M01` (ذكر) و `Auto Customer <stamp>_F01` (انثي). الإناث مكتوبين بأشكال مختلفة بالدور:
+> 10 أشكال (`انثى` / `أنثى` / `انثي` / `أنثي` / `إنثى` / `إنثي` / `آنثى` / `انثا` / `أنثا` / `أُنْثَى`)، كل بنت شكل.
+> مع الـ 20 الافتراضيين كل شكل بيظهر مرة. المتوقع إن الرفع يقبلهم كلهم ويحفظهم انثي. بعد الرفع التيست بيدوّر بالـ stamp
+> ويتأكد من العدد الكلي ونوع كل عميل. العملاء دول **مش بيتمسحوا** في التنضيف التلقائي، فبيفضلوا على الحساب.
 
 ### 🔎 Customers Filters (فلاتر العملاء + البحث)
 
@@ -574,33 +583,118 @@ npx playwright test tests/specs/wallet/auto-campaigns/04-activate-no-deduction.s
 
 > محتاج Java و JMeter 5.6.3. الأوامر دي بتتكتب في **PowerShell** من فولدر المشروع. التفاصيل في `README.md`.
 
+### 🧰 التجهيز (مرة واحدة)
+
 ```powershell
-# مرة واحدة: ملف بيانات الدخول (وبعدين اكتب فيه الإيميل والباسوورد)
+# ملف بيانات الدخول (وبعدين اكتب فيه الإيميل والباسوورد، سطر لكل حساب)
 Copy-Item performance/users.example.csv performance/users.csv
+
+# تسجيل الـ endpoints (لازم قبل أول Load / Stress): لف على الصفحات وبعدين اقفل المتصفح
+node performance/capture-endpoints.js
 
 # لو JMeter مش في المسار الافتراضي (Downloads)
 $env:JMETER="C:\path\to\jmeter.bat"
-
-# Smoke – الافتراضي: user واحد، 3 لفات، rampup ثانية
-.\performance\run.bat
-
-# Smoke – [users] [loops] [rampup-seconds]
-.\performance\run.bat 5 5 30
-
-# تسجيل الـ endpoints (لازم قبل أول رن حمل): لف على الصفحات وبعدين اقفل المتصفح
-node performance/capture-endpoints.js
-
-# Load – الافتراضي: 5 users، 5 دقايق، rampup 60 ثانية
-.\performance\load.bat
-
-# Load – [users] [minutes] [rampup-seconds]
-.\performance\load.bat 5 10 60
-
-# من غير ما الريبورت يفتح لوحده
-$env:NO_OPEN="1"; .\performance\load.bat
 ```
 
-> النتايج في `performance/results/<التاريخ-الوقت>/`، والريبورت `report/index.html`.
+### 💨 Smoke (اتأكد إن كله شغال قبل أي حمل)
+
+```powershell
+# الافتراضي: user واحد، 3 لفات، rampup ثانية
+.\performance\run.bat
+
+# [users] [loops] [rampup-seconds]
+.\performance\run.bat 5 5 30
+```
+
+### 📈 Load (عدد ثابت من المستخدمين لمدة معينة + البحث والفلاتر)
+
+```powershell
+# الافتراضي: 5 users، 5 دقايق، rampup 60 ثانية
+.\performance\load.bat
+
+# [users] [minutes] [rampup-seconds]
+.\performance\load.bat 5 10 60
+```
+
+### 🔥 Stress (المستخدمين بيزيدوا على مراحل لحد ما السيستم يقع)
+
+```powershell
+# الافتراضي: 5 users كل مرحلة، 6 مراحل (لحد 30)، دقيقتين للمرحلة، يقف لو الأخطاء عدّت 10%
+.\performance\stress.bat
+
+# [users-per-step] [steps] [step-seconds] [max-errors-%]
+# المثال: 10 ➜ 20 ➜ ... ➜ 80 user، دقيقتين لكل مرحلة، يقف عند أكتر من 10% أخطاء
+.\performance\stress.bat 10 8 120 10
+```
+
+> لو وقف لوحده هيكتب `STRESS STOP: ...% errors with N active users`، والرقم N ده نقطة الانهيار. أقصى ذروة 300 user.
+
+### ✍️ CRUD (إنشاء مجموعة ➜ بحث ➜ حذف)
+
+```powershell
+# الافتراضي: user واحد، 3 لفات
+.\performance\crud.bat
+
+# [users 1-3] [loops 1-20]
+.\performance\crud.bat 3 20
+```
+
+> بيعمل مجموعات اسمها `PERF_...` وبيمسح اللي عمله بس. لو الرن اتقطع، دوّر على `PERF_` في المجموعات وامسحها.
+
+### 🔑 Login تحت الحمل
+
+```powershell
+# الافتراضي: 3 users، rampup 60 ثانية
+.\performance\login.bat
+
+# [users] [rampup-seconds]
+.\performance\login.bat 5 100
+```
+
+### 🌐 سرعة الصفحة في المتصفح (Page Speed)
+
+```powershell
+# الافتراضي: 3 مرات لكل صفحة
+node performance/page-speed.js
+
+# [مرات لكل صفحة 1-10]
+node performance/page-speed.js 5
+```
+
+### 🧭 رحلة مستخدم كاملة (المستخدم بياخد قد إيه يلف على الموقع كله)
+
+```powershell
+# لفة واحدة: دخول ➜ الرئيسية ➜ العملاء ➜ بحث ➜ المجموعات ➜ الحملات اليدوية ➜ التلقائية ➜ القوالب ➜ صندوق الإعلان ➜ الودجت ➜ الإعدادات
+node performance/user-journey.js
+
+# [عدد اللفات 1-5] [ثواني بين اللفات، أقل حاجة 30]
+node performance/user-journey.js 3 90
+
+# تشوف المتصفح وهو شغال
+$env:HEADED="1"; node performance/user-journey.js
+```
+
+> بيطبع وقت كل خطوة ووقت الدورة الكاملة، والريبورت في `performance/results/user-journey-<الوقت>.html`. كله قراءة بس، ومن غير المحفظة.
+> كل لفة بلوجين جديد، والمنصة بترفض اللوجين المتكرر ➜ لو ظهر `Login failed` استنى دقيقتين.
+>
+> وقت الدورة **تحت الحمل**: في ريبورت `load.bat` شوف سطر `00 Full cycle (all pages, no think time)` = وقت لفة كاملة على كل الـ APIs لكل user.
+
+### ⚙️ إضافات لأي أمر JMeter
+
+```powershell
+# من غير ما الريبورت يفتح لوحده
+$env:NO_OPEN="1"; .\performance\load.bat
+
+# تمرير خيارات زيادة لـ JMeter (مثال: بيئة API تانية)
+$env:JMETER_EXTRA="-Japi=api.demo.sallamaat.com"; .\performance\stress.bat
+
+# إلغاء المتغيرات
+Remove-Item Env:NO_OPEN, Env:JMETER_EXTRA -ErrorAction SilentlyContinue
+```
+
+> النتايج في `performance/results/<التاريخ-الوقت>-<النوع>/`، والريبورت `report/index.html`. نتيجة Page Speed في `performance/results/page-speed-<الوقت>.html`.
+>
+> ⛔ وقّف بـ `Ctrl+C` لو الأخطاء عدّت 5% أو ظهر 429 / 500 / 503.
 >
 > ⚠️ على البيئة التجريبية بس، ومتزوّدش الحمل من غير موافقة المسؤولين عنها. الـ smoke بيعمل لوجين لكل user، والموقع بيرفض logins كتير ورا بعض.
 

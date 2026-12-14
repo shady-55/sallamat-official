@@ -1,5 +1,5 @@
 import { test, expect, walletUser } from '../../../fixtures/wallet.fixture';
-import { WalletPage } from '../../../pages/WalletPage';
+import { WalletPage, normalizeAmount } from '../../../pages/WalletPage';
 import { WalletTransactionsPage, txListFrom } from '../../../pages/WalletTransactionsPage';
 import { WalletCampaignPage } from '../../../pages/WalletCampaignPage';
 
@@ -60,6 +60,6 @@ test.describe('Wallet Manual Campaign – Real send', () => {
         const card = (await log.getCards())[0];
         expect(card.text).toContain(name);
         expect(card.text).toContain('يدوية');
-        expect(card.amount.replace(/[\u2066-\u2069]/g, '')).toMatch(/^-2\.00 ج\.م$/);
+        expect(normalizeAmount(card.amount)).toMatch(/^-2\.00 ج\.م$/);
     });
 });

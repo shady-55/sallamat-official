@@ -28,6 +28,8 @@ jobs:
     name: ${{ inputs.suite || 'smoke' }}
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    env:
+      TZ: Africa/Cairo
     steps:
     - uses: actions/checkout@v4
     # بيوقف الرن من الأول لو أي secret ناقص أو فاضي (بدل ما التيستات تقع بـ 401 مش مفهوم)
