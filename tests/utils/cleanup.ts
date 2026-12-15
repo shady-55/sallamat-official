@@ -21,7 +21,8 @@ export const TEST_DATA_NAME = /^(Auto Campaign|AutoGroup|Auto Group|Wallet|Bug e
 /** الـ prefixes اللي بنبحث بيها في الـ API (filter[name]) */
 const SEARCH = {
     campaigns: ['Auto Campaign', 'Wallet', 'Bug evidence'],
-    groups: ['AutoGroup', 'Auto Group'],
+    // 🐞 filter[name] بتاع المجموعات بيرجّع 0 لو النص فيه مسافة ➜ بندوّر بكلمة واحدة والـ regex بيفلتر
+    groups: ['Auto'],
 };
 
 export type CleanupAccount = {
