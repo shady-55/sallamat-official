@@ -77,8 +77,19 @@ export default defineConfig({
 
   /* Configure projects for major browsers */
   projects: [
+    /**
+     * API tests (tests/specs/api + أي *.api.spec.ts) – بتكلم الـ backend مباشرة من غير براوزر.
+     * worker واحد: specs القوالب والمجموعات بتعدّ وتمسح من نفس الداتا المشتركة، فالتوازي بيبوّظ نتايج بعض.
+     *   npx playwright test --project=api
+     */
+    {
+      name: 'api',
+      testMatch: ['api/**/*.spec.ts', '**/*.api.spec.ts'],
+      workers: 1,
+    },
     {
       name: 'chromium',
+      testIgnore: ['api/**', '**/*.api.spec.ts'],
       use: isHeadless
         ? /* headless (CI) ➜ مفيش شاشة تتكبّر، فبنثبّت مقاس Full HD */
           { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } }

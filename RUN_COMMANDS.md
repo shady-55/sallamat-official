@@ -70,6 +70,49 @@ Remove-Item Env:CLEANUP_DRY_RUN, Env:CLEANUP -ErrorAction SilentlyContinue
 
 ---
 
+## 🏠 Dashboard (الرئيسية)
+
+```bash
+# الفولدر كله – login واحد لكل worker (--workers=1 ➜ login واحد بس)
+npx playwright test tests/specs/dashboard --workers=1
+
+# كروت الإحصائيات (جهات الاتصال، السلات المتروكة، قيمتها، التحويلات، الزوار) = /api/statistics/summary
+npx playwright test tests/specs/dashboard/01-summary-cards.spec.ts
+
+# معدل التحويل (عدد السلات المحوّلة + النسبة)
+npx playwright test tests/specs/dashboard/02-conversion-rate.spec.ts
+
+# الهدف الشهري (المنجز + الهدف + النسبة) – عرض بس
+npx playwright test tests/specs/dashboard/03-monthly-goal.spec.ts
+
+# جدول أعلى 5 عملاء شراء = /api/statistics/orders
+npx playwright test tests/specs/dashboard/04-top-customers.spec.ts
+
+# جدول أعلى 5 سلال متروكة = /api/statistics/cart
+npx playwright test tests/specs/dashboard/05-top-abandoned-carts.spec.ts
+
+# فلتر التاريخ على الـ 2 charts (من 1 لـ 10 في الشهر اللي فات)
+npx playwright test tests/specs/dashboard/06-chart-date-filter.spec.ts
+
+# تعديل الهدف الشهري ➜ ريفريش ➜ يرجّع الهدف القديم
+npx playwright test tests/specs/dashboard/07-edit-monthly-goal.spec.ts
+
+# 🐞 abandoned_carts_count بيرجع النسبة مكان العدد (Failed لحد ما يتصلح)
+npx playwright test tests/specs/dashboard/08-abandoned-carts-count.spec.ts
+
+# 🐞 عمود "مدة بقاء السلة" بيعرض "-" مع إن الـ API فيه المدة (Failed لحد ما يتصلح)
+npx playwright test tests/specs/dashboard/09-abandoned-cart-duration.spec.ts
+
+# الهدف بقيم غلط (صفر / سالب / فاضي / كسر) ➜ رسالة خطأ ومفيش حفظ
+npx playwright test tests/specs/dashboard/10-goal-invalid-values.spec.ts
+
+# الهدف أكبر من 999,999,999 ➜ 422 + "فشل في تحديث الهدف الشهري"
+npx playwright test tests/specs/dashboard/11-goal-above-max.spec.ts
+
+# الهدف = 999,999,999 (الحد الأقصى) بيتحفظ ➜ يرجّع القديم
+npx playwright test tests/specs/dashboard/12-goal-max-value.spec.ts
+```
+
 ## 🔐 Auth
 
 ```bash
@@ -82,6 +125,211 @@ npx playwright test tests/specs/auth/login.spec.ts
 # Login (API)
 npx playwright test tests/specs/auth/login.api.spec.ts
 ```
+
+---
+
+## 🔌 API (الـ backend مباشرة – api.demo.sallamaat.com)
+
+> Project لوحده اسمه **`api`** (من غير براوزر، worker واحد عشان الداتا المشتركة): فيه `tests/specs/api` + `tests/specs/auth/login.api.spec.ts`.
+> الـ login بيتعمل **مرة واحدة** والـ token بيتحفظ في `playwright/.auth/api-token.json` (gitignored) ويتستخدم في الرنات اللي بعدها لحد ما يبوظ.
+> الـ docs: `api-docs/sallamat-openapi.json` (من https://api.demo.sallamaat.com/api/docs?api-docs.json).
+> بيئة تانية: `$env:API_URL="https://api.dev.sallamaat.com/api"`
+
+```bash
+# كل الـ API tests
+npm run test:api
+npx playwright test --project=api
+
+# مجموعات العملاء (CRUD + validation) – أي مجموعة بتتعمل بتتمسح بعد التيست
+npm run test:api:groups
+npx playwright test tests/specs/api/customer-groups/01-list-groups.spec.ts
+npx playwright test tests/specs/api/customer-groups/02-create-group.spec.ts
+npx playwright test tests/specs/api/customer-groups/03-create-empty-name.spec.ts
+npx playwright test tests/specs/api/customer-groups/04-create-duplicate-name.spec.ts
+npx playwright test tests/specs/api/customer-groups/05-create-with-customers.spec.ts
+npx playwright test tests/specs/api/customer-groups/06-rename-group.spec.ts
+npx playwright test tests/specs/api/customer-groups/07-filter-name-with-space.spec.ts
+npx playwright test tests/specs/api/customer-groups/08-add-remove-customers.spec.ts
+npx playwright test tests/specs/api/customer-groups/09-duplicate-group.spec.ts
+npx playwright test tests/specs/api/customer-groups/10-delete-group.spec.ts
+npx playwright test tests/specs/api/customer-groups/11-bulk-delete-groups.spec.ts
+npx playwright test tests/specs/api/customer-groups/12-show-missing-group.spec.ts
+npx playwright test tests/specs/api/customer-groups/13-no-token.spec.ts
+
+# العملاء (ليست، بحث، فلاتر، ترتيب، بلاك ليست) – قراءة بس
+npm run test:api:customers
+npx playwright test tests/specs/api/customers/01-list-customers.spec.ts
+npx playwright test tests/specs/api/customers/02-pagination.spec.ts
+npx playwright test tests/specs/api/customers/03-get-customer.spec.ts
+npx playwright test tests/specs/api/customers/04-get-missing-customer.spec.ts
+npx playwright test tests/specs/api/customers/05-search-by-mobile.spec.ts
+npx playwright test tests/specs/api/customers/06-search-no-results.spec.ts
+npx playwright test tests/specs/api/customers/07-filter-gender.spec.ts
+npx playwright test tests/specs/api/customers/08-sort.spec.ts
+npx playwright test tests/specs/api/customers/09-blacklist.spec.ts
+npx playwright test tests/specs/api/customers/10-no-token.spec.ts
+
+# قوالب الرسائل (ليست، فلاتر، ملخص، مفضلة، مزامنة Meta، إنشاء، تعديل، تكرار، مسح)
+npm run test:api:templates
+npx playwright test tests/specs/api/message-templates/01-list-templates.spec.ts
+npx playwright test tests/specs/api/message-templates/02-pagination.spec.ts
+npx playwright test tests/specs/api/message-templates/03-filter-status.spec.ts
+npx playwright test tests/specs/api/message-templates/04-filter-category.spec.ts
+npx playwright test tests/specs/api/message-templates/05-search-by-name.spec.ts
+npx playwright test tests/specs/api/message-templates/06-search-no-results.spec.ts
+npx playwright test tests/specs/api/message-templates/07-show-template.spec.ts
+npx playwright test tests/specs/api/message-templates/08-show-missing-template.spec.ts
+npx playwright test tests/specs/api/message-templates/09-summary.spec.ts
+npx playwright test tests/specs/api/message-templates/10-toggle-favourite.spec.ts
+npx playwright test tests/specs/api/message-templates/11-auto-sync-toggle.spec.ts
+npx playwright test tests/specs/api/message-templates/12-auto-sync-invalid.spec.ts
+npx playwright test tests/specs/api/message-templates/13-meta-sync.spec.ts
+npx playwright test tests/specs/api/message-templates/14-create-template.spec.ts
+npx playwright test tests/specs/api/message-templates/15-create-empty-content.spec.ts
+npx playwright test tests/specs/api/message-templates/16-create-empty-name.spec.ts
+npx playwright test tests/specs/api/message-templates/17-create-duplicate-name.spec.ts
+npx playwright test tests/specs/api/message-templates/18-create-invalid-category.spec.ts
+npx playwright test tests/specs/api/message-templates/19-delete-pending-template.spec.ts
+npx playwright test tests/specs/api/message-templates/20-update-template.spec.ts
+npx playwright test tests/specs/api/message-templates/21-update-empty-content.spec.ts
+npx playwright test tests/specs/api/message-templates/22-duplicate-template.spec.ts
+npx playwright test tests/specs/api/message-templates/23-delete-template.spec.ts
+npx playwright test tests/specs/api/message-templates/24-bulk-delete-templates.spec.ts
+npx playwright test tests/specs/api/message-templates/25-bulk-delete-no-ids.spec.ts
+npx playwright test tests/specs/api/message-templates/26-no-token.spec.ts
+
+# إعدادات الإعلانات (إنشاء، تعديل، تفعيل، صفحات محددة، مسح، validation) – إعلانات التست "Auto Ad API …" بتتعمل مقفولة وبتتمسح بعد التيست
+npm run test:api:ads
+npx playwright test tests/specs/api/ads-settings/01-list-ads.spec.ts
+npx playwright test tests/specs/api/ads-settings/02-create-ad.spec.ts
+npx playwright test tests/specs/api/ads-settings/03-show-ad.spec.ts
+npx playwright test tests/specs/api/ads-settings/04-show-missing-ad.spec.ts
+npx playwright test tests/specs/api/ads-settings/05-search-by-title.spec.ts
+npx playwright test tests/specs/api/ads-settings/06-search-no-results.spec.ts
+npx playwright test tests/specs/api/ads-settings/07-create-without-photo.spec.ts
+npx playwright test tests/specs/api/ads-settings/08-create-without-main-title.spec.ts
+npx playwright test tests/specs/api/ads-settings/09-create-invalid-enums.spec.ts
+npx playwright test tests/specs/api/ads-settings/10-update-ad.spec.ts
+npx playwright test tests/specs/api/ads-settings/11-specific-pages.spec.ts
+npx playwright test tests/specs/api/ads-settings/12-enable-disable.spec.ts
+npx playwright test tests/specs/api/ads-settings/13-max-active-ads.spec.ts
+npx playwright test tests/specs/api/ads-settings/14-delete-ad.spec.ts
+npx playwright test tests/specs/api/ads-settings/15-bulk-delete-ads.spec.ts
+npx playwright test tests/specs/api/ads-settings/16-bulk-delete-no-ids.spec.ts
+npx playwright test tests/specs/api/ads-settings/17-upload-js-no-file.spec.ts
+npx playwright test tests/specs/api/ads-settings/18-no-token.spec.ts
+npx playwright test tests/specs/api/ads-settings/19-create-invalid-trigger-type.spec.ts
+
+# الإحصائيات (كروت الرئيسية، أعلى العملاء والسلات، الشارتات وفلتر التاريخ، تقرير الحملات) – قراءة بس
+npm run test:api:statistics
+npx playwright test tests/specs/api/statistics/01-summary.spec.ts
+npx playwright test tests/specs/api/statistics/02-summary-customers-total.spec.ts
+npx playwright test tests/specs/api/statistics/03-whatsapp.spec.ts
+npx playwright test tests/specs/api/statistics/04-top-orders.spec.ts
+npx playwright test tests/specs/api/statistics/05-top-carts.spec.ts
+npx playwright test tests/specs/api/statistics/06-charts-cart-revenue.spec.ts
+npx playwright test tests/specs/api/statistics/07-charts-cart.spec.ts
+npx playwright test tests/specs/api/statistics/08-chart-date-filter.spec.ts
+npx playwright test tests/specs/api/statistics/09-report-campaign.spec.ts
+npx playwright test tests/specs/api/statistics/10-read-report-campaign.spec.ts
+npx playwright test tests/specs/api/statistics/11-read-report-missing-field.spec.ts
+npx playwright test tests/specs/api/statistics/12-no-token.spec.ts
+
+# Authentication (login، logout، بيانات التاجر والباقة، تعديل البروفايل، الحماية، validation الباسورد) – أي حاجة بتتغير بترجع زي ما كانت
+# ⚠️ 01 و 05 بيعملوا login حقيقي (الـ demo بيرفض logins كتير ورا بعض) – 14 و 15 عليهم throttle (~3 في الدقيقة)
+npm run test:api:auth
+npx playwright test tests/specs/api/auth/01-login.spec.ts
+npx playwright test tests/specs/api/auth/02-login-empty-fields.spec.ts
+npx playwright test tests/specs/api/auth/03-login-invalid-email-format.spec.ts
+npx playwright test tests/specs/api/auth/04-login-wrong-credentials.spec.ts
+npx playwright test tests/specs/api/auth/05-logout-revokes-token.spec.ts
+npx playwright test tests/specs/api/auth/06-show-merchant.spec.ts
+npx playwright test tests/specs/api/auth/07-profile-details.spec.ts
+npx playwright test tests/specs/api/auth/08-update-profile.spec.ts
+npx playwright test tests/specs/api/auth/09-update-invalid-values.spec.ts
+npx playwright test tests/specs/api/auth/10-update-success-message.spec.ts
+npx playwright test tests/specs/api/auth/11-protected-status-toggle.spec.ts
+npx playwright test tests/specs/api/auth/12-protected-status-invalid.spec.ts
+npx playwright test tests/specs/api/auth/13-change-password-validation.spec.ts
+npx playwright test tests/specs/api/auth/14-forget-password-invalid-email.spec.ts
+npx playwright test tests/specs/api/auth/15-reset-password-invalid-key.spec.ts
+npx playwright test tests/specs/api/auth/16-no-token.spec.ts
+npx playwright test tests/specs/api/auth/17-error-hides-stack-trace.spec.ts
+
+# سجل العميل (الداشبورد، pagination، تغيير النوع، عميل مش موجود/بتاع تاجر تاني) – قراءة بس
+npm run test:api:logs
+npx playwright test tests/specs/api/logs/01-customer-log-dashboard.spec.ts
+npx playwright test tests/specs/api/logs/02-logs-pagination.spec.ts
+npx playwright test tests/specs/api/logs/03-customer-type-logs.spec.ts
+npx playwright test tests/specs/api/logs/04-log-missing-customer.spec.ts
+npx playwright test tests/specs/api/logs/05-type-logs-missing-customer.spec.ts
+npx playwright test tests/specs/api/logs/06-no-token.spec.ts
+
+# الدول والمدن (الليست، pagination، البحث، مدن دولة) – قراءة بس
+npm run test:api:locations
+npx playwright test tests/specs/api/locations/01-list-countries.spec.ts
+npx playwright test tests/specs/api/locations/02-countries-pagination.spec.ts
+npx playwright test tests/specs/api/locations/03-list-cities.spec.ts
+npx playwright test tests/specs/api/locations/04-filter-cities-by-name.spec.ts
+npx playwright test tests/specs/api/locations/05-filter-cities-no-results.spec.ts
+npx playwright test tests/specs/api/locations/06-cities-by-country.spec.ts
+npx playwright test tests/specs/api/locations/07-cities-missing-country.spec.ts
+
+# تقسيم مجموعة لمجموعات (بعدد المجموعات / بعدد العملاء، validation) – المجموعات بتتمسح بعد التيست
+npm run test:api:snapshot
+npx playwright test tests/specs/api/snapshot-groups/01-split-by-groups.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/02-split-by-customers.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/03-missing-method.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/04-invalid-method.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/05-missing-source-group.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/06-num-groups-less-than-2.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/07-num-groups-more-than-customers.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/08-num-customers-less-than-2.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/09-missing-num-groups.spec.ts
+npx playwright test tests/specs/api/snapshot-groups/10-no-token.spec.ts
+
+# ويدجت واتساب (عرض، توجل، تعديل، validation) – الويدجت بترجع بقيمها الأصلية
+npm run test:api:widget
+npx playwright test tests/specs/api/whatsapp-widget/01-get-widget.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/02-toggle-widget.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/03-update-widget.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/04-update-empty-body.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/05-update-invalid-phone.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/06-update-invalid-position.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/07-update-open-chat-without-seconds.spec.ts
+npx playwright test tests/specs/api/whatsapp-widget/08-no-token.spec.ts
+
+# إعدادات إلغاء الاشتراك (عرض، توجل، حفظ مفعّل، validation) – الإعدادات بترجع زي ما كانت
+npm run test:api:unsubscribe
+npx playwright test tests/specs/api/unsubscribe-settings/01-get-settings.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/02-toggle-settings.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/03-save-active-settings.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/04-missing-is-active.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/05-active-without-text.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/06-text-without-keyword.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/07-keyword-not-in-text.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/08-invalid-keyword.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/09-active-without-confirmation.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/10-toggle-incomplete-settings.spec.ts
+npx playwright test tests/specs/api/unsubscribe-settings/11-no-token.spec.ts
+```
+
+> 🧩 **القوالب:** الأكونت على Meta الرسمي ➜ `14-create-template` بيعمل قالب "Auto Template API …" **قيد المراجعة** ومينفعش يتمسح لحد ما Meta تعتمده.
+> التعديل/المسح بيشتغلوا على قوالب **تستات** معتمدة بس (اسمها بيبدأ بـ `Auto Template`) – مفيش قالب حقيقي بيتلمس. المفضلة والـ auto-sync بيرجعوا زي ما كانوا.
+
+> 🐞 بيقعوا أحمر لحد ما يتصلحوا:
+> - `customer-groups/07-filter-name-with-space` – `filter[name]` بيرجّع 0 لو الاسم فيه مسافة.
+> - `message-templates/22-duplicate-template` – التكرار بيرجّع 500 "حدث خطأ أثناء نسخ قالب الرسالة." ومفيش نسخة.
+> - `ads-settings/13-max-active-ads` – الحد الأقصى (4 إعلانات شغالة) مش متطبّق: الخامس بيتشغّل بـ 200.
+> - `ads-settings/19-create-invalid-trigger-type` – `trigger_type_appear` بقيمة غلط بيتقبل بـ 200.
+> - `statistics/03-whatsapp` – بيرجّع 200 و `data.error = "Invalid x-api-key."`.
+> - `auth/10-update-success-message` – تعديل البروفايل بيرجّع رسالة "تم تحديث حالة الحماية بنجاح.".
+> - `auth/17-error-hides-stack-trace` – رسايل الأخطاء (405/429) فيها exception ومسارات السيرفر والـ trace كامل (debug شغال).
+> - `unsubscribe-settings/10-toggle-incomplete-settings` – التوجل بيفعّل الإعدادات من غير كلمة مفتاحية ولا رسالة تأكيد (الـ POST بيرفضها).
+
+> ⚠️ **مش متغطي عن قصد:** `POST /store-countries` (بيشغّل sync jobs من سلة)، `forget-password` بإيميل حقيقي (بيبعت رابط reset)، و `change-password` / `reset-password` الناجحين (بيقفلوا الـ session) ➜ validation بس.
+
+> ⚠️ **الإعلانات:** `13-max-active-ads` بيشغّل إعلانات تست لحظات لحد ما يوصل 4 شغالين (وبعدين بتتمسح). `POST /upload-file-js` بيستبدل ملف JS على السيرفر نفسه ➜ متغطي بـ validation بس (من غير رفع ملف).
 
 ---
 
@@ -766,6 +1014,18 @@ $env:ARABIC_RAW="1"; npx playwright test tests/specs/customers/uploadCustomers.s
 | Auth | `tests/specs/auth` |
 | Login UI | `tests/specs/auth/login.spec.ts` |
 | Login API | `tests/specs/auth/login.api.spec.ts` |
+| API كله | `tests/specs/api` |
+| API – مجموعات العملاء | `tests/specs/api/customer-groups` |
+| API – العملاء | `tests/specs/api/customers` |
+| API – قوالب الرسائل | `tests/specs/api/message-templates` |
+| API – الإعلانات | `tests/specs/api/ads-settings` |
+| API – الإحصائيات | `tests/specs/api/statistics` |
+| API – Authentication | `tests/specs/api/auth` |
+| API – سجل العميل | `tests/specs/api/logs` |
+| API – الدول والمدن | `tests/specs/api/locations` |
+| API – تقسيم المجموعات | `tests/specs/api/snapshot-groups` |
+| API – ويدجت واتساب | `tests/specs/api/whatsapp-widget` |
+| API – إلغاء الاشتراك | `tests/specs/api/unsubscribe-settings` |
 | الحملات كلها | `tests/specs/campaigns` |
 | حملة يدوية | `tests/specs/campaigns/manualCampaign.spec.ts` |
 | حملة تلقائية | `tests/specs/campaigns/autoCampaign.spec.ts` |
