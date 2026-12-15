@@ -28,6 +28,15 @@ if (!process.env.TEST_WORKER_INDEX) installArabicTerminalFix();
 // import path from 'path';
 // dotenv.config({ path: path.resolve(__dirname, '.env') });
 
+/** HEADLESS=1 أو CI ➜ من غير ما البراوزر يظهر */
+const isHeadless = !!process.env.CI || process.env.HEADLESS === '1';
+
+/**
+ * فول اسكرين: viewport: null مش بيشتغل مع deviceScaleFactor (Playwright بيرمي error)،
+ * فبناخد إعدادات Desktop Chrome من غير viewport و deviceScaleFactor.
+ */
+const { viewport: _vp, deviceScaleFactor: _dsf, ...chromeWithoutViewport } = devices['Desktop Chrome'];
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -47,7 +56,9 @@ export default defineConfig({
   /* الريبورت بيتعمل بعد كل رن (نجاح أو فشل) ويفتح لوحده في playwright-report/index.html */
   reporter: [
     ['list'],
-    ['html', { outputFolder: 'playwright-report', open: 'always' }],
+    ['html', { outputFolder: 'playwright-report', open: process.env.CI ? 'never' : 'always' }],
+    /* في آخر كل رن: تنضيف الداتا اللي التستات عملتها (CLEANUP=0 ➜ يطفيه، CLEANUP_DRY_RUN=1 ➜ يطبع بس) */
+    ['./tests/utils/cleanupReporter.ts'],
   ],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
@@ -56,7 +67,7 @@ export default defineConfig({
 
     /* البراوزر يفضل مفتوح ومرئي أثناء الرن */
     /* HEADLESS=1 أو CI ➜ من غير ما البراوزر يظهر */
-    headless: !!process.env.CI || process.env.HEADLESS === '1',
+    headless: isHeadless,
 
     /* لو التيست فشل: سكرين شوت + فيديو + trace بيتحفظوا ويظهروا في الريبورت */
     screenshot: 'only-on-failure',
@@ -68,7 +79,15 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: isHeadless
+        ? /* headless (CI) ➜ مفيش شاشة تتكبّر، فبنثبّت مقاس Full HD */
+          { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } }
+        : /* البراوزر يفتح فول اسكرين (maximized) والصفحة تاخد مقاس الشاشة كلها */
+          {
+            ...chromeWithoutViewport,
+            viewport: null,
+            launchOptions: { args: ['--start-maximized'] },
+          },
     },
 
 

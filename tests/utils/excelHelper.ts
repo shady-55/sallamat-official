@@ -31,19 +31,54 @@ function matchField(header: string): keyof CustomerRow | undefined {
 // بادئات موبايل سعودية صحيحة (50, 53, 54, 55, 56, 58, 59)
 const SA_MOBILE_PREFIXES = ['50', '53', '54', '55', '56', '58', '59'];
 
-/** بيولّد عملاء بأرقام موبايل سعودية صحيحة ومختلفة كل رن */
-export function generateCustomers(count = 3): CustomerRow[] {
-    const stamp = Date.now().toString().slice(-6);
+// نفس القيم اللي في الـ dropdown بتاع عمود "النوع" في القالب (بالظبط: "انثي" بالياء)
+export const GENDERS = ['ذكر', 'انثي'] as const;
+
+// كل أشكال كتابة "انثي" المحتملة – كل عميلة بتاخد شكل بالدور (20 عميل = 10 بنات = كل شكل مرة)
+export const FEMALE_SPELLINGS = [
+    'انثى',     // من غير همزة، ى
+    'أنثى',     // همزة فوق الألف، ى
+    'انثي',     // من غير همزة، ي بنقط
+    'أنثي',     // همزة فوق، ي بنقط
+    'إنثى',     // همزة تحت الألف، ى
+    'إنثي',     // همزة تحت، ي بنقط
+    'آنثى',     // ألف بمدّة
+    'انثا',     // آخرها ألف (غلطة كتابة شائعة)
+    'أنثا',     // همزة فوق + آخرها ألف
+    'أُنْثَى',   // بالتشكيل
+] as const;
+
+/**
+ * بيولّد عملاء بأرقام موبايل سعودية صحيحة ومختلفة كل رن.
+ * نصهم "ذكر" ونصهم "انثي" (لو العدد فردي ➜ الذكور أكتر بواحد).
+ * الإناث بأشكال كتابة مختلفة بالدور: FEMALE_SPELLINGS.
+ * الاسم فيه الـ stamp ونوعه: Auto Customer 123456_M01 / Auto Customer 123456_F01
+ * ➜ البحث بالـ stamp بيجيب عملاء الرن ده بس.
+ */
+export function generateCustomers(count = 20, stamp = Date.now().toString().slice(-6)): CustomerRow[] {
+    const males = Math.ceil(count / 2);
+    const phones = new Set<string>();
+    const uniquePhone = () => {
+        let phone: string;
+        do {
+            const prefix = SA_MOBILE_PREFIXES[Math.floor(Math.random() * SA_MOBILE_PREFIXES.length)];
+            phone = `${prefix}${Math.floor(1000000 + Math.random() * 8999999)}`;   // 9 أرقام: 5XXXXXXXX
+        } while (phones.has(phone));
+        phones.add(phone);
+        return phone;
+    };
     return Array.from({ length: count }, (_, i) => {
-        const prefix = SA_MOBILE_PREFIXES[Math.floor(Math.random() * SA_MOBILE_PREFIXES.length)];
-        const rest = Math.floor(1000000 + Math.random() * 8999999).toString(); // 7 أرقام
-        const localPhone = `${prefix}${rest}`;                                  // 9 أرقام: 5XXXXXXXX
+        const male = i < males;
+        const tag = `${male ? 'M' : 'F'}${String(male ? i + 1 : i - males + 1).padStart(2, '0')}`;
+        const localPhone = uniquePhone();
         return {
-            name: `Auto Customer ${stamp}_${i + 1}`,
-            phone: `966${localPhone}`,                                         // 9665XXXXXXXX
+            name: `Auto Customer ${stamp}_${tag}`,
+            phone: `966${localPhone}`,                                          // 9665XXXXXXXX
             localPhone,
             countryCode: '966',
-            email: `auto.customer.${stamp}.${i + 1}@example.com`,
+            email: `auto.customer.${stamp}.${tag.toLowerCase()}@example.com`,
+            // ذكر / انثي بأشكال كتابة مختلفة (انثي، أنثى، انثى ...)
+            gender: male ? GENDERS[0] : FEMALE_SPELLINGS[(i - males) % FEMALE_SPELLINGS.length],
         };
     });
 }

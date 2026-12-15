@@ -1,0 +1,16 @@
+{
+    "validUser": {
+        "email": "user@example.com",
+        "password": "change-me"
+    },
+    "invalidUser": {
+        "email": "user@example.com",
+        "password": "change-me"
+    },
+    "walletUser": {
+        "email": "wallet-user@example.com",
+        "password": "change-me",
+        "templateName": "MESSGAE",
+        "recipientPhone": "+201000000000"
+    }
+}

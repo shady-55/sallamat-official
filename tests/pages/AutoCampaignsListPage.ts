@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { CampaignsListPage } from './CampaignsListPage';
+import { BASE_URL } from '../utils/env';
 
 /** أعمدة جدول الحملات التلقائية (رقم الـ td – بيبدأ من 1) */
 export const AUTO_COLUMN = {
@@ -30,6 +31,12 @@ export const AUTO_TEMPLATE_STATUSES = ['معتمد', 'قيد الانتظار', 
 /** اختيارات فلتر "الحدث" */
 export const AUTO_EVENTS = ['تم إنشاء عميل', 'إنشاء سلة مشتريات متروكة', 'تم إنشاء طلب', 'تحديث حالة الطلب'] as const;
 
+/** حالات الطلب اللي بتظهر في قائمة الحدث تحت "تحديث حالة الطلب" */
+export const AUTO_ORDER_STATUSES = [
+    'بإنتظار الدفع', 'بإنتظار المراجعة', 'قيد التنفيذ', 'تم التنفيذ', 'جاري التوصيل',
+    'تم التوصيل', 'تم الشحن', 'ملغي', 'مسترجع', 'قيد الإسترجاع', 'طلب عرض سعر',
+] as const;
+
 /** شكل الحملة في الـ Response */
 export type AutoCampaign = {
     id: number;
@@ -49,7 +56,7 @@ export type AutoCampaign = {
  */
 export class AutoCampaignsListPage extends CampaignsListPage {
 
-    static readonly URL = 'https://demo.sallamaat.com/automated-campaigns';
+    static readonly URL = `${BASE_URL}/automated-campaigns`;
 
     constructor(page: Page) {
         super(page, {

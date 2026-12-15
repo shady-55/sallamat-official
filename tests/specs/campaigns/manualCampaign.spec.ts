@@ -18,7 +18,6 @@ test.describe('Manual Campaign Tests', () => {
 
     test('Create Manual Campaign Successfully', async ({ page }) => {
         const campaignName = `Auto Campaign ${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-        const templateToSelect = ManualCampaignPage.DEFAULT_TEMPLATE_NAME;
 
         // طباعة الـ APIs في التيرمنال – الداتا اللي التيست عملها بس (الأكشن + العناصر الجديدة)
         // كل الـ APIs من غير تصفية: enableApiLogging({ newOnly: false })
@@ -38,9 +37,9 @@ test.describe('Manual Campaign Tests', () => {
         await manualCampaignPage.selectAudience();
         await manualCampaignPage.clickNext();
 
-        // Step 4: اختيار القالب المحدد (دايمًا نفس القالب)
-        const selectedTemplate = await manualCampaignPage.selectTemplate(templateToSelect);
-        expect(selectedTemplate).toBe(templateToSelect);
+        // Step 4: اختيار قالب عشوائي حالته "معتمد"
+        const selectedTemplate = await manualCampaignPage.selectRandomTemplate();
+        expect(selectedTemplate).not.toBe('');
         console.log(`Selected template: ${selectedTemplate}`);
         await manualCampaignPage.clickNext();
 
@@ -49,6 +48,6 @@ test.describe('Manual Campaign Tests', () => {
 
         // التحقق: اسم الحملة الجديدة يظهر في الصفحة
         await expect(page.getByText(campaignName).first()).toBeVisible({ timeout: 15000 });
-        await page.pause();
+        if (!process.env.CI && process.env.NO_PAUSE !== '1') await page.pause();
     });
 });

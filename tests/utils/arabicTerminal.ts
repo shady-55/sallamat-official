@@ -96,6 +96,8 @@ function reverseRun(run: string): string {
 
 /** بيجهز أي نص فيه عربي عشان يتعرض صح في التيرمنال */
 export function fixArabicForTerminal(text: string): string {
+    // LRI / RLI / FSI / PDI (من printTable) ➜ التيرمنال مش بيفهمها، والعكس هنا بيعمل شغلها
+    text = text.replace(/[⁦-⁩]/g, '');
     if (!HAS_ARABIC.test(text)) return text;
     return text
         .split('\n')

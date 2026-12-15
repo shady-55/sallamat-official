@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { BasePage } from './BasePage';
+import { ApprovedTemplatePicker } from './ApprovedTemplatePicker';
 
 export class ManualCampaignPage extends BasePage {
     // ============= Constants =============
@@ -59,7 +60,9 @@ export class ManualCampaignPage extends BasePage {
     }
 
     async fillCampaignName(name: string) {
-        await expect(this.campaignNameInput).toBeVisible();
+        // صفحة الإنشاء بتفضل skeleton لحد ما الـ APIs بتاعتها ترجع (~4-5 ثواني على dev)
+        // ➜ الـ 5 ثواني الافتراضية مش كفاية
+        await expect(this.campaignNameInput).toBeVisible({ timeout: 30000 });
         await this.campaignNameInput.fill(name);
     }
 
@@ -84,13 +87,9 @@ export class ManualCampaignPage extends BasePage {
         return 'first available audience';
     }
 
-    // يختار القالب بالاسم (الافتراضي: DEFAULT_TEMPLATE_NAME) ويرجّع اسمه
-    async selectTemplate(
-        templateName: string = ManualCampaignPage.DEFAULT_TEMPLATE_NAME
-    ): Promise<string> {
-        // استنى الخطوة تتحمل (القوالب غالبًا بتيجي من API)
+    // استنى خطوة القوالب تتحمل (القوالب غالبًا بتيجي من API)
+    private async waitForTemplatesStep() {
         await this.page.waitForLoadState('networkidle').catch(() => { });
-
         try {
             // تأكد إن أزرار المعاينة ظهرت = إحنا فعلًا في خطوة القوالب
             await expect(this.templatePreviewButtons.first()).toBeVisible({ timeout: 20000 });
@@ -98,6 +97,20 @@ export class ManualCampaignPage extends BasePage {
             await this.page.screenshot({ path: 'debug-template-step.png', fullPage: true });
             throw e;
         }
+    }
+
+    // يختار قالب عشوائي من القوالب اللي حالتها "معتمد" (بيلف على كل صفحات القوالب) ويرجّع اسمه
+    async selectRandomTemplate(): Promise<string> {
+        await this.waitForTemplatesStep();
+        const name = await new ApprovedTemplatePicker(this.page).pickRandomApproved();
+        return this.selectTemplate(name);
+    }
+
+    // يختار القالب بالاسم ويرجّع اسمه – لو مفيش اسم: يختار قالب معتمد عشوائي
+    async selectTemplate(templateName?: string): Promise<string> {
+        if (!templateName) return this.selectRandomTemplate();
+
+        await this.waitForTemplatesStep();
 
         // الكارت اللي عنوانه (h3) = اسم القالب بالظبط (مش مجرد جزء منه)
         const escaped = templateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

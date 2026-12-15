@@ -6,3 +6,16 @@ node_modules/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# بيانات الدخول (محلي بس – انسخ testdata.example.json)
+/tests/testdata/testdata.json
+
+# JMeter: بيانات الدخول والنتايج (محلي بس)
+/performance/users.csv
+/performance/results/
+/performance/*.log
+/performance/endpoints.txt
+/performance/sallamat-load.jmx
+/performance/sallamat-crud.jmx
+/performance/sallamat-login.jmx
+/performance/sallamat-stress.jmx

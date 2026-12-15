@@ -1,10 +1,14 @@
-import { test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { LoginPage } from '../../pages/LoginPage';
 import { CustomersPage } from '../../pages/CustomersPage';
-import { fillCustomersTemplate, generateCustomers } from '../../utils/excelHelper';
+import { CustomersListPage, customersFrom, normalizeArabic } from '../../pages/CustomersListPage';
+import { fillCustomersTemplate, generateCustomers, GENDERS } from '../../utils/excelHelper';
 import testData from '../../testdata/testdata.json';
+
+// عدد العملاء في الملف (الافتراضي 20 = 10 ذكر + 10 انثي). للتغيير: $env:CUSTOMERS_COUNT="50"
+const COUNT = Math.min(Math.max(Number(process.env.CUSTOMERS_COUNT) || 20, 2), 200);
 
 // ============================================================
 //  رفع بيانات العملاء يدويًا (Excel)
@@ -17,8 +21,8 @@ test.describe('Customers – Manual Excel Upload', () => {
     let customersPage: CustomersPage;
 
     test.beforeEach(async ({ page }) => {
-        // بدون timeout عشان البراوزر يفضل مفتوح بعد الرن
-        test.setTimeout(0);
+        // بدون timeout على الجهاز عشان البراوزر يفضل مفتوح بعد الرن – في الـ CI: 3 دقايق
+        test.setTimeout(process.env.CI ? 180_000 : 0);
 
         loginPage = new LoginPage(page);
         customersPage = new CustomersPage(page);
@@ -34,10 +38,10 @@ test.describe('Customers – Manual Excel Upload', () => {
 
     // البراوزر يفضل مفتوح بعد الرن (نجح أو فشل) لحد ما تضغط Resume في الـ Inspector
     test.afterEach(async ({ page }) => {
-        await page.pause();
+        if (!process.env.CI && process.env.NO_PAUSE !== '1') await page.pause();
     });
 
-    test('Upload customers Excel file successfully', async ({}, testInfo) => {
+    test('Upload customers Excel file successfully', async ({ page }, testInfo) => {
         // 1) العملاء ➜ رفع البيانات يدويًا
         await customersPage.openCustomers();
         await customersPage.clickManualUpload();
@@ -46,20 +50,43 @@ test.describe('Customers – Manual Excel Upload', () => {
         fs.mkdirSync(testInfo.outputDir, { recursive: true });
         const templatePath = await customersPage.downloadTemplate(testInfo.outputDir);
 
-        // 3) ملى الملف بالداتا
-        const customers = generateCustomers(3);
+        // 3) ملى الملف بالداتا: نصهم ذكر ونصهم انثي
+        const stamp = Date.now().toString().slice(-6);
+        const customers = generateCustomers(COUNT, stamp);
         const filledPath = path.join(testInfo.outputDir, `customers-filled-${Date.now()}.xlsx`);
         const { headers, rows } = await fillCustomersTemplate(templatePath, filledPath, customers);
 
         console.log('\n📄 Excel headers:', headers);
-        console.log('📝 Data written to Excel:');
+        const males = customers.filter((c) => c.gender === GENDERS[0]).length;
+        const spellings = [...new Set(customers.filter((c) => c.gender !== GENDERS[0]).map((c) => c.gender))];
+        console.log(`📝 Data written to Excel: ${customers.length} customers (ذكر ${males} · انثي ${customers.length - males}: ${spellings.join(' / ')})`);
         console.table(rows);
 
         // 4) رفع الملف ➜ تأكيد
         await customersPage.uploadFile(filledPath);
         await customersPage.confirm();
 
-        // 5) التأكد إن أول عميل ظهر في الجدول
-        await customersPage.expectCustomerVisible(customers[0].name);
+        // 5) البحث بالـ stamp ➜ عملاء الرن ده بس. الجدول بيعرض 15 في الصفحة،
+        //    فالعدد الكلي من الـ API والنوع بيتشيك على اللي رجعوا
+        const list = new CustomersListPage(page);
+        await list.open();
+        const res = await list.search(stamp);
+        expect(res.status()).toBe(200);
+        const body = await res.json();
+        const total = body?.data?.total ?? body?.meta?.total;
+        if (total !== undefined) expect(Number(total), 'Uploaded customers count').toBe(customers.length);
+
+        const found = await customersFrom(res);
+        expect(found.length, 'No uploaded customer found by search').toBeGreaterThan(0);
+        // الـ API بيرجّع first_name / last_name ➜ بنطابق بالإيميل (فريد وفيه الـ stamp والنوع)
+        // أي بنت مهما كان شكل كتابة النوع في الإكسل ➜ المتوقع تتحفظ "انثي"
+        const expected = new Map(customers.map((c) => [c.email.toLowerCase(), c.gender === GENDERS[0] ? GENDERS[0] : GENDERS[1]]));
+        for (const c of found) {
+            const email = (c.email ?? '').toLowerCase();
+            expect(expected.has(email), `Unexpected customer #${c.id} (${email})`).toBe(true);
+            const written = customers.find((x) => x.email.toLowerCase() === email)?.gender;
+            expect(normalizeArabic(c.gender ?? ''), `Gender of ${email} (written in Excel as "${written}")`).toBe(normalizeArabic(expected.get(email)!));
+        }
+        await list.printTable(`Uploaded customers (${stamp})`);
     });
 });

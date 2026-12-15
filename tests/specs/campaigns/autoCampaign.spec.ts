@@ -6,7 +6,7 @@ import testData from '../../testdata/testdata.json';
 // ============================================================
 //  إنشاء حملة تلقائية
 //  Flow: تسجيل دخول ➜ الحملات التلقائية ➜ إنشاء حملة تلقائية ➜ الاسم ➜ الوصف ➜
-//        العنصر (p) ➜ القالب fffffffffffff + الشيك بوكس ➜ التالي ➜ تفعيل الحملة
+//        العنصر (p) ➜ قالب معتمد عشوائي + الشيك بوكس ➜ التالي ➜ تفعيل الحملة
 // ============================================================
 test.describe('Auto Campaign', () => {
 
@@ -14,8 +14,8 @@ test.describe('Auto Campaign', () => {
     let autoCampaignPage: AutoCampaignPage;
 
     test.beforeEach(async ({ page }) => {
-        // بدون timeout عشان البراوزر يفضل مفتوح بعد الرن
-        test.setTimeout(0);
+        // بدون timeout على الجهاز عشان البراوزر يفضل مفتوح بعد الرن – في الـ CI: 3 دقايق
+        test.setTimeout(process.env.CI ? 180_000 : 0);
 
         loginPage = new LoginPage(page);
         autoCampaignPage = new AutoCampaignPage(page);
@@ -30,17 +30,25 @@ test.describe('Auto Campaign', () => {
     });
 
     // البراوزر يفضل مفتوح بعد الرن (نجح أو فشل) لحد ما تضغط Resume في الـ Inspector
+    // (على الجهاز بس – في الـ CI مفيش pause)
     test.afterEach(async ({ page }) => {
-        await page.pause();
+        if (!process.env.CI && process.env.NO_PAUSE !== '1') await page.pause();
     });
 
     test('Create auto campaign successfully', async () => {
         const result = await autoCampaignPage.createAutoCampaign({
             description: 'Automated auto-campaign description',
-            templateName: AutoCampaignPage.DEFAULT_TEMPLATE_NAME, // fffffffffffff دايمًا
+            // من غير templateName ➜ بيختار قالب عشوائي حالته "معتمد"
         });
 
         console.log('📋 Campaign data:', JSON.stringify(result, null, 2));
-        expect(result.templateName).toBe('fffffffffffff');
+        expect(result.templateName).not.toBe('');
+
+        // الحملة اتعملت في الليست
+        await autoCampaignPage.openAutoCampaigns();
+        await expect(autoCampaignPage.page.locator('tr', { hasText: result.name }).first()).toBeVisible({ timeout: 15000 });
+
+        // Cleanup: نوقف الحملة عشان الحدث يرجع متاح للرن الجاي (كل حدث = حملة نشطة واحدة)
+        await autoCampaignPage.stopCampaign(result.name);
     });
 });
