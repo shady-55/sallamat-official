@@ -37,7 +37,7 @@ test.describe('Manual Campaign Tests', () => {
         await manualCampaignPage.selectAudience();
         await manualCampaignPage.clickNext();
 
-        // Step 4: اختيار قالب عشوائي من الصفحة اللي بتفتح
+        // Step 4: اختيار قالب عشوائي حالته "معتمد"
         const selectedTemplate = await manualCampaignPage.selectRandomTemplate();
         expect(selectedTemplate).not.toBe('');
         console.log(`Selected template: ${selectedTemplate}`);

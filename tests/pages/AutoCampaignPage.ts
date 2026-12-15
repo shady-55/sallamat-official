@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { BasePage } from './BasePage';
+import { ApprovedTemplatePicker } from './ApprovedTemplatePicker';
 
 export class AutoCampaignPage extends BasePage {
 
@@ -174,16 +175,15 @@ export class AutoCampaignPage extends BasePage {
         });
     }
 
-    /** اختيار قالب عشوائي من القوالب الظاهرة في الصفحة اللي بتفتح */
+    /** اختيار قالب عشوائي من القوالب اللي حالتها "معتمد" (بيلف على كل صفحات القوالب) */
     async selectRandomTemplate(): Promise<string> {
-        const names = await this.getVisibleTemplateNames();
-        const index = Math.floor(Math.random() * names.length);
-        console.log(`🎲 Random template ${index + 1}/${names.length}: ${names[index]}`);
-        return this.selectTemplate(names[index]);
+        await this.getVisibleTemplateNames(); // استنى خطوة القوالب تتحمل
+        const name = await new ApprovedTemplatePicker(this.page).pickRandomApproved();
+        return this.selectTemplate(name);
     }
 
     /**
-     * اختيار القالب بالاسم – لو مفيش اسم: قالب عشوائي.
+     * اختيار القالب بالاسم – لو مفيش اسم: قالب معتمد عشوائي.
      * بيدوّر على الـ h3 ويضغط عليه، وبعدين يعلّم على الشيك بوكس لو مش متعلّم.
      */
     async selectTemplate(name?: string): Promise<string> {
@@ -247,7 +247,14 @@ export class AutoCampaignPage extends BasePage {
     async activateCampaign() {
         await expect(this.activateCampaignButton).toBeVisible({ timeout: 15000 });
         await expect(this.activateCampaignButton).toBeEnabled({ timeout: 15000 });
+        // نستنى الـ POST بتاع إنشاء الحملة يخلص – لو رحنا لصفحة تانية قبله الـ request بيتلغي والحملة متتعملش
+        const created = this.page.waitForResponse(
+            (r) => r.request().method() === 'POST' && /\/api\/automated-campaigns(\?|$)/.test(r.url()),
+            { timeout: 60000 }
+        );
         await this.activateCampaignButton.click();
+        const res = await created;
+        expect(res.ok(), `Creating the auto campaign failed: ${res.status()} ${await res.text().catch(() => '')}`).toBe(true);
     }
 
     /**

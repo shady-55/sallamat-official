@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { BasePage } from './BasePage';
+import { ApprovedTemplatePicker } from './ApprovedTemplatePicker';
 
 export class ManualCampaignPage extends BasePage {
     // ============= Constants =============
@@ -98,25 +99,14 @@ export class ManualCampaignPage extends BasePage {
         }
     }
 
-    // يختار قالب عشوائي من القوالب الظاهرة في الصفحة اللي بتفتح ويرجّع اسمه
+    // يختار قالب عشوائي من القوالب اللي حالتها "معتمد" (بيلف على كل صفحات القوالب) ويرجّع اسمه
     async selectRandomTemplate(): Promise<string> {
         await this.waitForTemplatesStep();
-
-        const count = await this.templateCards.count();
-        expect(count, 'No templates found in the templates step').toBeGreaterThan(0);
-
-        const index = Math.floor(Math.random() * count);
-        const card = this.templateCards.nth(index);
-        await card.scrollIntoViewIfNeeded();
-
-        const name = (await card.locator('h3').first().innerText()).trim();
-        console.log(`🎲 Random template ${index + 1}/${count}: ${name}`);
-
-        await card.locator('h3').first().click();
-        return name;
+        const name = await new ApprovedTemplatePicker(this.page).pickRandomApproved();
+        return this.selectTemplate(name);
     }
 
-    // يختار القالب بالاسم ويرجّع اسمه – لو مفيش اسم: يختار قالب عشوائي
+    // يختار القالب بالاسم ويرجّع اسمه – لو مفيش اسم: يختار قالب معتمد عشوائي
     async selectTemplate(templateName?: string): Promise<string> {
         if (!templateName) return this.selectRandomTemplate();
 

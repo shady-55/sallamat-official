@@ -6,7 +6,7 @@ import testData from '../../testdata/testdata.json';
 // ============================================================
 //  إنشاء حملة تلقائية
 //  Flow: تسجيل دخول ➜ الحملات التلقائية ➜ إنشاء حملة تلقائية ➜ الاسم ➜ الوصف ➜
-//        العنصر (p) ➜ قالب عشوائي + الشيك بوكس ➜ التالي ➜ تفعيل الحملة
+//        العنصر (p) ➜ قالب معتمد عشوائي + الشيك بوكس ➜ التالي ➜ تفعيل الحملة
 // ============================================================
 test.describe('Auto Campaign', () => {
 
@@ -38,7 +38,7 @@ test.describe('Auto Campaign', () => {
     test('Create auto campaign successfully', async () => {
         const result = await autoCampaignPage.createAutoCampaign({
             description: 'Automated auto-campaign description',
-            // من غير templateName ➜ بيختار قالب عشوائي من الصفحة اللي بتفتح
+            // من غير templateName ➜ بيختار قالب عشوائي حالته "معتمد"
         });
 
         console.log('📋 Campaign data:', JSON.stringify(result, null, 2));
