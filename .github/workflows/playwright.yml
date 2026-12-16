@@ -17,6 +17,11 @@ on:
         description: 'مسار تيستات معين (اختياري) مثال: tests/specs/customers — سيبه فاضي لتشغيل الكل'
         required: false
         default: ''
+      browsers:
+        description: 'المتصفحات: chromium بس، أو all = Chromium + Firefox + WebKit (Safari) لتستات الـ UI'
+        type: choice
+        options: [chromium, all]
+        default: chromium
 
 # رن واحد بس في نفس الوقت: الأكونتات مشتركة واللوجين الكتير بيتقفل مؤقتًا
 concurrency:
@@ -80,6 +85,8 @@ jobs:
       env:
         SUITE: ${{ inputs.suite || 'smoke' }}
         TESTS_PATH: ${{ inputs.tests }}
+        # all ➜ playwright.config بيضيف مشاريع firefox و webkit
+        CROSS_BROWSER: ${{ inputs.browsers == 'all' && '1' || '' }}
       run: |
         case "$SUITE" in
           smoke) GREP="--grep @smoke" ;;

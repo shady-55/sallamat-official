@@ -16,7 +16,7 @@ npx playwright test
 
 | Tag | يعني إيه |
 |---|---|
-| `@smoke` | الأساسيات (10 تستات – حوالي دقيقتين): لوجين، بحث الحملات/العملاء/الإعلانات، المحفظة والشحن والسجل ونوافذ تأكيد الحملات. مفيش إرسال ولا داتا جديدة |
+| `@smoke` | الأساسيات (17 تست – حوالي دقيقتين): **UI (10)** لوجين، بحث الحملات/العملاء/الإعلانات، المحفظة والشحن والسجل ونوافذ تأكيد الحملات + **API (7)** بيانات التاجر، ليستات العملاء والمجموعات والقوالب والحملات اليدوية والتلقائية، ملخص الإحصائيات. مفيش إرسال ولا داتا جديدة |
 | `@bug` | تستات البجز المعروفة – بتقع أحمر لحد ما البج يتصلح |
 | `@spend` | بيصرف فلوس حقيقية (Skipped من غير `ALLOW_SPEND=1`) |
 | `@payment` | بيبدأ عملية شحن حقيقية لحد صفحة Shopify (مش بيدفع) |
@@ -24,6 +24,9 @@ npx playwright test
 ```bash
 # Smoke (الأساسيات)
 npm run test:smoke
+
+# Smoke الـ API بس (ثواني)
+npm run test:api:smoke
 
 # Regression (كل التستات)
 npm run test:regression
@@ -50,11 +53,25 @@ $env:BASE_URL="https://dev.sallamaat.com"; npx playwright test tests/specs/custo
 $env:WALLET_BASE_URL="https://demo.sallamaat.com"; npx playwright test tests/specs/wallet
 ```
 
+## 🧭 المتصفحات (Cross-browser)
+
+الرن العادي على **Chromium** بس. Firefox و WebKit (Safari) بيتضافوا لتستات الـ UI لما تطلبهم (الـ API مش بيتأثر).
+في GitHub Actions: Run workflow ➜ `browsers = all`.
+
+```bash
+# التلاتة مع بعض (أي فولدر)
+npm run test:cross-browser -- tests/specs/customers
+
+# براوزر واحد
+npm run test:firefox -- tests/specs/campaigns/manual-filters
+npm run test:webkit -- tests/specs/customers/filters/01-search.spec.ts
+```
+
 ## 🧹 تنضيف الداتا (لوحده في آخر كل رن)
 
 في آخر أي رن الـ `cleanupReporter` بيمسح داتا التستات من الأكونت اللي اتستخدم في الرن ده بس:
-مسودات الحملات اليدوية، والحملات التلقائية (بيوقفها ويمسحها)، ومجموعات العملاء.
-بيلمس بس الحاجات اللي اسمها بيبدأ بـ `Auto Campaign` / `AutoGroup` / `Auto Group` / `Wallet` / `Bug evidence` وفيه timestamp
+مسودات الحملات اليدوية، والحملات التلقائية (بيوقفها ويمسحها)، وتصنيفات الحملات، ومجموعات العملاء.
+بيلمس بس الحاجات اللي اسمها بيبدأ بـ `Auto Campaign` / `AutoGroup` / `Auto Group` / `Auto Category` / `Wallet` / `Bug evidence` وفيه timestamp
 ➜ أي داتا حقيقية على الأكونت مستحيل تتمسح. (القوالب والحملات اللي اتبعتت والشحنات المعلّقة مش بتتلمس)
 
 ```powershell
@@ -145,8 +162,7 @@ npm run test:api:groups
 npx playwright test tests/specs/api/customer-groups/01-list-groups.spec.ts
 npx playwright test tests/specs/api/customer-groups/02-create-group.spec.ts
 npx playwright test tests/specs/api/customer-groups/03-create-empty-name.spec.ts
-npx playwright test tests/specs/api/customer-groups/04-create-duplicate-name.spec.ts
-npx playwright test tests/specs/api/customer-groups/05-create-with-customers.spec.ts
+ npx playwright test tests/specs/api/customer-groups/05-create-with-customers.spec.ts
 npx playwright test tests/specs/api/customer-groups/06-rename-group.spec.ts
 npx playwright test tests/specs/api/customer-groups/07-filter-name-with-space.spec.ts
 npx playwright test tests/specs/api/customer-groups/08-add-remove-customers.spec.ts
@@ -156,7 +172,8 @@ npx playwright test tests/specs/api/customer-groups/11-bulk-delete-groups.spec.t
 npx playwright test tests/specs/api/customer-groups/12-show-missing-group.spec.ts
 npx playwright test tests/specs/api/customer-groups/13-no-token.spec.ts
 
-# العملاء (ليست، بحث، فلاتر، ترتيب، بلاك ليست) – قراءة بس
+# العملاء (ليست، بحث، فلاتر، ترتيب، بلاك ليست، قالب الاستيراد، حظر/فك حظر، سجل العميل)
+# 13 و 15 بيحظروا عميل تست ("Auto Customer …") وبيرجّعوه زي ما كان – الباقي قراءة أو validation
 npm run test:api:customers
 npx playwright test tests/specs/api/customers/01-list-customers.spec.ts
 npx playwright test tests/specs/api/customers/02-pagination.spec.ts
@@ -168,6 +185,64 @@ npx playwright test tests/specs/api/customers/07-filter-gender.spec.ts
 npx playwright test tests/specs/api/customers/08-sort.spec.ts
 npx playwright test tests/specs/api/customers/09-blacklist.spec.ts
 npx playwright test tests/specs/api/customers/10-no-token.spec.ts
+npx playwright test tests/specs/api/customers/11-download-import-template.spec.ts
+npx playwright test tests/specs/api/customers/12-import-invalid-file.spec.ts
+npx playwright test tests/specs/api/customers/13-block-and-unblock.spec.ts
+npx playwright test tests/specs/api/customers/14-block-invalid-mobile.spec.ts
+npx playwright test tests/specs/api/customers/15-toggle-blacklist.spec.ts
+npx playwright test tests/specs/api/customers/16-customer-logs.spec.ts
+
+# الحملات اليدوية (ليست، فلتر الحالة، مسودة: إنشاء/تعديل/تكرار/مسح، validation، تقرير الحملة وتصديره)
+# مسودات بس (save_as_draft ➜ مفيش إرسال) وبتتمسح بعد التيست – مفيش تيست بيعمل run لحملة
+npm run test:api:campaigns
+npx playwright test tests/specs/api/campaigns/01-list-campaigns.spec.ts
+npx playwright test tests/specs/api/campaigns/02-filter-by-status.spec.ts
+npx playwright test tests/specs/api/campaigns/03-create-draft.spec.ts
+npx playwright test tests/specs/api/campaigns/04-create-empty-body.spec.ts
+npx playwright test tests/specs/api/campaigns/05-create-duplicate-name.spec.ts
+npx playwright test tests/specs/api/campaigns/06-groups-target-without-groups.spec.ts
+npx playwright test tests/specs/api/campaigns/07-past-publish-date.spec.ts
+npx playwright test tests/specs/api/campaigns/08-negative-delay.spec.ts
+npx playwright test tests/specs/api/campaigns/09-update-draft.spec.ts
+npx playwright test tests/specs/api/campaigns/10-show-missing.spec.ts
+npx playwright test tests/specs/api/campaigns/11-duplicate-campaign.spec.ts
+npx playwright test tests/specs/api/campaigns/12-delete-campaign.spec.ts
+npx playwright test tests/specs/api/campaigns/13-bulk-delete.spec.ts
+npx playwright test tests/specs/api/campaigns/14-run-or-pause-invalid-status.spec.ts
+npx playwright test tests/specs/api/campaigns/15-report-details.spec.ts
+npx playwright test tests/specs/api/campaigns/16-report-export.spec.ts
+npx playwright test tests/specs/api/campaigns/17-report-missing.spec.ts
+npx playwright test tests/specs/api/campaigns/18-no-token.spec.ts
+npx playwright test tests/specs/api/campaigns/19-delete-missing.spec.ts
+
+# تصنيفات الحملات (ليست، إنشاء، تعديل، ربط حملات، مسح، مسح جماعي) – التصنيفات بتتمسح بعد التيست
+npm run test:api:categories
+npx playwright test tests/specs/api/campaign-categories/01-list-categories.spec.ts
+npx playwright test tests/specs/api/campaign-categories/02-create-category.spec.ts
+npx playwright test tests/specs/api/campaign-categories/03-create-empty-name.spec.ts
+npx playwright test tests/specs/api/campaign-categories/04-update-category.spec.ts
+npx playwright test tests/specs/api/campaign-categories/05-assign-campaigns.spec.ts
+npx playwright test tests/specs/api/campaign-categories/06-delete-category.spec.ts
+npx playwright test tests/specs/api/campaign-categories/07-bulk-delete.spec.ts
+npx playwright test tests/specs/api/campaign-categories/08-show-missing.spec.ts
+npx playwright test tests/specs/api/campaign-categories/09-no-token.spec.ts
+
+# الحملات التلقائية (ليست، الأحداث، القوالب المتاحة، حالة الربط، إنشاء مقفولة/تعديل/مسح، الأحداث الفاشلة)
+# بتتعمل مقفولة (is_active: false) ومفيش تيست بيفعّلها ➜ مفيش رسايل على أحداث المتجر
+npm run test:api:auto-campaigns
+npx playwright test tests/specs/api/automated-campaigns/01-list-auto-campaigns.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/02-all-events.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/03-available-events.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/04-available-templates.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/05-connection-status.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/06-create-inactive.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/07-create-empty-body.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/08-create-invalid-event.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/09-update.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/10-delete.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/11-show-missing.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/12-failed-events.spec.ts
+npx playwright test tests/specs/api/automated-campaigns/13-no-token.spec.ts
 
 # قوالب الرسائل (ليست، فلاتر، ملخص، مفضلة، مزامنة Meta، إنشاء، تعديل، تكرار، مسح)
 npm run test:api:templates
@@ -326,8 +401,10 @@ npx playwright test tests/specs/api/unsubscribe-settings/11-no-token.spec.ts
 > - `auth/10-update-success-message` – تعديل البروفايل بيرجّع رسالة "تم تحديث حالة الحماية بنجاح.".
 > - `auth/17-error-hides-stack-trace` – رسايل الأخطاء (405/429) فيها exception ومسارات السيرفر والـ trace كامل (debug شغال).
 > - `unsubscribe-settings/10-toggle-incomplete-settings` – التوجل بيفعّل الإعدادات من غير كلمة مفتاحية ولا رسالة تأكيد (الـ POST بيرفضها).
+> - `campaigns/19-delete-missing` – `DELETE /campaign/{id}` لحملة مش موجودة بيرجّع 500 "لا يمكن حذف هذه الحملة." بدل 404.
+> - `campaign-categories/07-bulk-delete` – المسح الجماعي بيرجّع 200 والتصنيف بيرجّع 404، بس الليست بيفضل يعرضه فترة بعد المسح (cache مش بيتمسح مع الـ bulk).
 
-> ⚠️ **مش متغطي عن قصد:** `POST /store-countries` (بيشغّل sync jobs من سلة)، `forget-password` بإيميل حقيقي (بيبعت رابط reset)، و `change-password` / `reset-password` الناجحين (بيقفلوا الـ session) ➜ validation بس.
+> ⚠️ **مش متغطي عن قصد:** `PUT /campaign/run-or-pause` بـ run و `enable-disable` للحملات التلقائية (بيبعتوا رسايل حقيقية ➜ validation بس)، `POST /customers/sync` و `customers/getCustomer` (بيشغّلوا sync من سلة)، الاستيراد الناجح `import-customers` (العملاء مالهمش API مسح)، `evolution/*` و `whatsapp/official/*` و `webhooks` (بيكلموا واتساب / Meta)، `POST /store-countries` (بيشغّل sync jobs من سلة)، `forget-password` بإيميل حقيقي (بيبعت رابط reset)، و `change-password` / `reset-password` الناجحين (بيقفلوا الـ session) ➜ validation بس.
 
 > ⚠️ **الإعلانات:** `13-max-active-ads` بيشغّل إعلانات تست لحظات لحد ما يوصل 4 شغالين (وبعدين بتتمسح). `POST /upload-file-js` بيستبدل ملف JS على السيرفر نفسه ➜ متغطي بـ validation بس (من غير رفع ملف).
 

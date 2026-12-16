@@ -6,7 +6,7 @@ import { test, expect, json } from '../../../fixtures/api.fixture';
 // ============================================================
 test.describe('API – Statistics @api', () => {
 
-    test('summary KPIs are complete and consistent', async ({ api }) => {
+    test('summary KPIs are complete and consistent', { tag: '@smoke' }, async ({ api }) => {
         const res = await api.get('/statistics/summary');
         expect(res.status()).toBe(200);
         const s = (await json(res)).data;

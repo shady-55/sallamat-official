@@ -106,6 +106,12 @@ export class SallamatApi {
     readonly createdGroupIds = new Set<number>();
     /** IDs الإعلانات اللي التيست عملها – الـ fixture بيمسحها بعد التيست */
     readonly createdAdIds = new Set<number>();
+    /** IDs الحملات اليدوية (مسودات) اللي التيست عملها – بتتمسح بعد التيست */
+    readonly createdCampaignIds = new Set<number>();
+    /** IDs الحملات التلقائية اللي التيست عملها – بتتقفل (لو اتفعلت) وتتمسح بعد التيست */
+    readonly createdAutoCampaignIds = new Set<number>();
+    /** IDs تصنيفات الحملات اللي التيست عملها – بتتمسح بعد التيست */
+    readonly createdCategoryIds = new Set<number>();
 
     constructor(readonly ctx: APIRequestContext, private readonly token: string | null) {}
 
@@ -135,10 +141,24 @@ export class SallamatApi {
 
     /** مسح من غير لوج (للتنضيف بعد التيست) */
     async quietDelete(apiPath: string): Promise<number> {
-        const res = await this.ctx.delete(`${API_URL}${apiPath}`, {
+        return this.quiet('DELETE', apiPath);
+    }
+
+    /** request من غير لوج (للتنضيف بعد التيست) ➜ الـ status (0 = network error) */
+    async quiet(method: 'GET' | 'PUT' | 'DELETE', apiPath: string): Promise<number> {
+        const res = await this.ctx.fetch(`${API_URL}${apiPath}`, {
+            method,
             headers: { Accept: 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
         }).catch(() => null);
         return res?.status() ?? 0;
+    }
+
+    /** GET من غير لوج ➜ JSON body (أو null) */
+    async quietJson(apiPath: string): Promise<any> {
+        const res = await this.ctx.get(`${API_URL}${apiPath}`, {
+            headers: { Accept: 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+        }).catch(() => null);
+        return res?.ok() ? res.json().catch(() => null) : null;
     }
 }
 
