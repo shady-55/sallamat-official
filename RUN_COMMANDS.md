@@ -41,6 +41,49 @@ npm run test:no-bugs
 npx playwright test tests/specs/wallet --grep @smoke
 ```
 
+## ☁️ الرن من GitHub Actions
+
+**لوحده:** الـ smoke بيشتغل مع كل push أو PR على `main`.
+
+**يدوي من الموقع:** GitHub ➜ **Actions** ➜ **Playwright Tests** ➜ **Run workflow** ➜ اختار ➜ **Run workflow**
+
+| الاختيار | القيم | يعني إيه |
+|---|---|---|
+| `suite` | `smoke` / `regression` / `bugs` | الأساسيات / كل التستات / البجز المعروفة بس |
+| `tests` | مسار فولدر أو فايل (اختياري) | مثال: `tests/specs/customers` أو `tests/specs/api/campaigns` – فاضي = الكل |
+| `browsers` | `chromium` / `all` | `all` ➜ تستات الـ UI على Chromium + Firefox + WebKit (Safari) |
+
+الريبورت: افتح الرن ➜ تحت **Artifacts** نزّل `playwright-report-<suite>` ➜ فك الضغط وافتح `index.html`.
+
+**يدوي من التيرمنال (محتاج [GitHub CLI](https://cli.github.com/) + `gh auth login` مرة واحدة):**
+
+```bash
+# Smoke
+gh workflow run "Playwright Tests" -f suite=smoke
+
+# Regression (كل التستات)
+gh workflow run "Playwright Tests" -f suite=regression
+
+# البجز المعروفة بس
+gh workflow run "Playwright Tests" -f suite=bugs
+
+# فولدر معين
+gh workflow run "Playwright Tests" -f suite=regression -f tests=tests/specs/api
+
+# كل المتصفحات
+gh workflow run "Playwright Tests" -f suite=regression -f browsers=all
+
+# متابعة الرن ونتيجته
+gh run watch
+gh run list --workflow="Playwright Tests" --limit 5
+
+# تنزيل الريبورت بتاع آخر رن
+gh run download --name playwright-report-smoke
+```
+
+> ⚠️ متشغّلش من الجهاز ومن GitHub في نفس الوقت: الأكونتات مشتركة والـ demo بيرفض اللوجين الكتير ورا بعض ➜ التستات تقع من غير سبب حقيقي.
+> البيرفورمنس (JMeter) مش على GitHub – بيتشغّل من الجهاز بس (فولدر `performance`).
+
 ## 🌐 البيئات
 
 المشروع كله على **demo**، وفولدر المحفظة (`tests/specs/wallet`) بس على **dev** – الروابط في `tests/utils/env.ts`.
