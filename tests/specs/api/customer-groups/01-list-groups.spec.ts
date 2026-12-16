@@ -6,7 +6,7 @@ import { test, expect, json } from '../../../fixtures/api.fixture';
 // ============================================================
 test.describe('API – Customer groups @api', () => {
 
-    test('list groups returns a paginated list', async ({ api }) => {
+    test('list groups returns a paginated list', { tag: '@smoke' }, async ({ api }) => {
         const res = await api.get('/customer-groups', { params: { paginate: 5, page: 1 } });
         expect(res.status()).toBe(200);
 

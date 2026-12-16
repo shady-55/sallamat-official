@@ -19,3 +19,6 @@ node_modules/
 /performance/sallamat-crud.jmx
 /performance/sallamat-login.jmx
 /performance/sallamat-stress.jmx
+
+# لوج Chromium اللي بيتعمل لوحده (مش محتاجينه في Git)
+debug.log

@@ -191,7 +191,8 @@ export class WalletCampaignPage extends BasePage {
         await this.auto.clickNext();
         // القوالب بتعمل re-render بعد البحث ➜ لو الكارت اتشال من الـ DOM نجرب تاني
         await this.auto.selectTemplate(options.templateName).catch(async () => {
-            await this.page.waitForTimeout(2000);
+            // بنستنى الـ re-render يخلص (مفيش requests شغالة) بدل وقت ثابت
+            await this.page.waitForLoadState('networkidle').catch(() => {});
             await this.auto.selectTemplate(options.templateName);
         });
         if (!(await this.auto.activateCampaignButton.isVisible()) && (await this.auto.nextButton.isVisible())) {

@@ -7,7 +7,7 @@ import testData from '../../../testdata/testdata.json';
 // ============================================================
 test.describe('API – Authentication @api', () => {
 
-    test('show returns the logged-in merchant', async ({ api }) => {
+    test('show returns the logged-in merchant', { tag: '@smoke' }, async ({ api }) => {
         const res = await api.get('/auth/merchant/show');
         expect(res.status()).toBe(200);
         const m = (await json(res)).data;

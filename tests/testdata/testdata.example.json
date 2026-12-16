@@ -10,7 +10,7 @@
     "walletUser": {
         "email": "wallet-user@example.com",
         "password": "change-me",
-        "templateName": "MESSGAE",
+        "templateName": "test123",
         "recipientPhone": "+201000000000"
     }
 }

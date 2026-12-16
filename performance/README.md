@@ -21,6 +21,21 @@ node capture-endpoints.js               # يجمع الـ endpoints في endpoin
 | سرعة الصفحة في المتصفح | `node page-speed.js 3` | مرات لكل صفحة |
 | رحلة مستخدم كاملة (وقت الدورة) | `node user-journey.js 1 90` | لفات، ثواني بين اللفات |
 
+## نجاح / فشل (Thresholds)
+في آخر `run.bat` و `load.bat` و `crud.bat` و `login.bat` بيشتغل `check-results.js` لوحده ويحكم على الرن:
+- نسبة الأخطاء لكل الطلبات ≤ **1%**
+- p95 لكل الطلبات ≤ **3000 ms**
+- p95 لأي endpoint لوحده ≤ **5000 ms**
+
+النتيجة بتتطبع في التيرمنال وتتكتب في `results\<الرن>\thresholds.txt`، والـ exit code = 1 لو أي حد اتعدّى (ينفع في CI).
+الـ Transactions (زي `00 Full cycle`) بتتطبع للعلم بس. الـ stress مش بيتحكم عليه (الأخطاء فيه متوقعة – هدفه نقطة الانهيار).
+
+```powershell
+$env:PERF_MAX_ERROR_PCT="2"; $env:PERF_MAX_P95_MS="2000"; $env:PERF_MAX_P95_EP_MS="4000"   # حدود تانية
+$env:NO_CHECK="1"                                                                            # من غير حكم
+node check-results.js results\20261207-141430-load-u100                                      # حكم على رن قديم
+```
+
 ## أكتر من حساب
 ضيف سطر لكل حساب في `users.csv`. لما يبقى فيه أكتر من حساب، `load.bat` بيخلي كل مستخدم
 يعمل لوجين بحسابه. خلي الـ ramp-up طويل (حوالي 20 ثانية لكل مستخدم) عشان المنصة بترفض اللوجين المتقارب.

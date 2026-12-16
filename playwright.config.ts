@@ -32,6 +32,17 @@ if (!process.env.TEST_WORKER_INDEX) installArabicTerminalFix();
 const isHeadless = !!process.env.CI || process.env.HEADLESS === '1';
 
 /**
+ * Cross-browser (اختياري): CROSS_BROWSER=1 ➜ بيضيف firefox و webkit (Safari) لنفس تستات الـ UI.
+ * مقفول افتراضيًا عشان الرن العادي يفضل Chromium بس (كل براوزر زيادة = لوجين ورن كامل تاني على نفس الأكونت).
+ *   npm run test:cross-browser -- tests/specs/customers
+ */
+// --project=firefox / --project=webkit ➜ يتفعّل لوحده (والـ env بيتورّث للـ workers فبيشوفوا نفس المشاريع)
+if (process.argv.some((a) => /^(--project=)?(firefox|webkit)$/.test(a))) process.env.CROSS_BROWSER = '1';
+const crossBrowser = process.env.CROSS_BROWSER === '1';
+const uiIgnore = ['api/**', '**/*.api.spec.ts'];
+const fullHd = { width: 1920, height: 1080 };
+
+/**
  * فول اسكرين: viewport: null مش بيشتغل مع deviceScaleFactor (Playwright بيرمي error)،
  * فبناخد إعدادات Desktop Chrome من غير viewport و deviceScaleFactor.
  */
@@ -89,10 +100,10 @@ export default defineConfig({
     },
     {
       name: 'chromium',
-      testIgnore: ['api/**', '**/*.api.spec.ts'],
+      testIgnore: uiIgnore,
       use: isHeadless
         ? /* headless (CI) ➜ مفيش شاشة تتكبّر، فبنثبّت مقاس Full HD */
-          { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } }
+          { ...devices['Desktop Chrome'], viewport: fullHd }
         : /* البراوزر يفتح فول اسكرين (maximized) والصفحة تاخد مقاس الشاشة كلها */
           {
             ...chromeWithoutViewport,
@@ -101,7 +112,13 @@ export default defineConfig({
           },
     },
 
-
+    /* Cross-browser (CROSS_BROWSER=1 بس) – نفس تستات الـ UI بمقاس Full HD ثابت */
+    ...(crossBrowser
+      ? [
+          { name: 'firefox', testIgnore: uiIgnore, use: { ...devices['Desktop Firefox'], viewport: fullHd } },
+          { name: 'webkit', testIgnore: uiIgnore, use: { ...devices['Desktop Safari'], viewport: fullHd } },
+        ]
+      : []),
 
     /* Test against mobile viewports. */
     // {

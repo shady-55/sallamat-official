@@ -114,7 +114,7 @@ export class WalletTransactionsPage extends BasePage {
     }
 
     /** بيستنى الـ API بتاع السجل (اختياري: لازم الـ URL يحتوي على جزء معين) */
-    waitForListApi(urlPart?: string): Promise<Response> {
+    waitForListApi(urlPart?: string, timeout = 20000): Promise<Response> {
         return this.page.waitForResponse(
             (res) => {
                 const url = decodeURIComponent(res.url()).replace(/\+/g, ' ');
@@ -122,7 +122,7 @@ export class WalletTransactionsPage extends BasePage {
                     (!urlPart || url.includes(urlPart)) &&
                     res.request().method() === 'GET';
             },
-            { timeout: 20000 },
+            { timeout },
         );
     }
 
@@ -190,11 +190,13 @@ export class WalletTransactionsPage extends BasePage {
             await this.openPopover.getByRole('button', { name: /Previous Month/ }).click();
         }
         const res = this.waitForListApi(`filter[to_date]=${to}`);
+        // أول ضغطة بتعمل request (من غير ما نستنى وقت ثابت) ➜ بنستنى الـ response بتاعه، بحد أقصى 5 ثواني
+        const firstClickRequest = from !== to ? this.waitForListApi(undefined, 5000).catch(() => null) : null;
         await this.openPopover.locator(`td[data-day='${from}'] button`).click();
         if (from !== to) {
-            // أول ضغطة بتعمل request، والكاليندر بيرجع للشهر الحالي (أو بيتقفل)
+            // الكاليندر بيرجع للشهر الحالي (أو بيتقفل) بعد الـ request
             // ➜ نفتحه تاني لو اتقفل، ونرجع ورا لحد ما يوم النهاية يظهر
-            await this.page.waitForTimeout(1000);
+            await firstClickRequest;
             if (!(await this.openPopover.isVisible())) await this.openFilter('الفترة الزمنية');
             const toDay = this.openPopover.locator(`td[data-day='${to}'] button`);
             for (let i = 0; i < 12 && !(await toDay.isVisible()); i++) {

@@ -17,6 +17,11 @@ on:
         description: 'مسار تيستات معين (اختياري) مثال: tests/specs/customers — سيبه فاضي لتشغيل الكل'
         required: false
         default: ''
+      browsers:
+        description: 'المتصفحات: chromium بس، أو all = Chromium + Firefox + WebKit (Safari) لتستات الـ UI'
+        type: choice
+        options: [chromium, all]
+        default: chromium
 
 # رن واحد بس في نفس الوقت: الأكونتات مشتركة واللوجين الكتير بيتقفل مؤقتًا
 concurrency:
@@ -64,7 +69,7 @@ jobs:
         VALID_PASSWORD: ${{ secrets.TEST_VALID_PASSWORD }}
         INVALID_EMAIL: ${{ secrets.TEST_INVALID_EMAIL }}
         INVALID_PASSWORD: ${{ secrets.TEST_INVALID_PASSWORD }}
-        # أكونت المحفظة (تستات tests/specs/wallet على dev) – القالب ثابت MESSGAE + الرقم اللي الحملات اليدوية بتتبعت عليه
+        # أكونت المحفظة (تستات tests/specs/wallet على dev) – القالب ثابت test123 + الرقم اللي الحملات اليدوية بتتبعت عليه
         WALLET_EMAIL: ${{ secrets.TEST_WALLET_EMAIL }}
         WALLET_PASSWORD: ${{ secrets.TEST_WALLET_PASSWORD }}
         WALLET_PHONE: ${{ secrets.TEST_WALLET_PHONE }}
@@ -72,7 +77,7 @@ jobs:
         node -e "require('fs').writeFileSync('tests/testdata/testdata.json', JSON.stringify({
           validUser: { email: process.env.VALID_EMAIL, password: process.env.VALID_PASSWORD },
           invalidUser: { email: process.env.INVALID_EMAIL, password: process.env.INVALID_PASSWORD },
-          walletUser: { email: process.env.WALLET_EMAIL, password: process.env.WALLET_PASSWORD, templateName: 'MESSGAE', recipientPhone: process.env.WALLET_PHONE }
+          walletUser: { email: process.env.WALLET_EMAIL, password: process.env.WALLET_PASSWORD, templateName: 'test123', recipientPhone: process.env.WALLET_PHONE }
         }))"
     # smoke ➜ --grep @smoke | bugs ➜ --grep @bug | regression ➜ كل التستات
     # (في آخر الرن الـ cleanupReporter بيمسح داتا التستات لوحده)
@@ -80,6 +85,8 @@ jobs:
       env:
         SUITE: ${{ inputs.suite || 'smoke' }}
         TESTS_PATH: ${{ inputs.tests }}
+        # all ➜ playwright.config بيضيف مشاريع firefox و webkit
+        CROSS_BROWSER: ${{ inputs.browsers == 'all' && '1' || '' }}
       run: |
         case "$SUITE" in
           smoke) GREP="--grep @smoke" ;;

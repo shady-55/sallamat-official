@@ -6,7 +6,7 @@ import { test, expect, json } from '../../../fixtures/api.fixture';
 // ============================================================
 test.describe('API – Message templates @api', () => {
 
-    test('list templates returns a paginated list', async ({ api }) => {
+    test('list templates returns a paginated list', { tag: '@smoke' }, async ({ api }) => {
         const res = await api.get('/message-templates', { params: { paginate: 5, page: 1 } });
         expect(res.status()).toBe(200);
 
