@@ -44,7 +44,7 @@ jobs:
       # all ➜ playwright.config بيضيف مشاريع firefox و webkit
       CROSS_BROWSER: ${{ inputs.browsers == 'all' && '1' || '' }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     # بيوقف الرن من الأول لو أي secret ناقص أو فاضي (بدل ما التيستات تقع بـ 401 مش مفهوم)
     - name: Check test secrets
       env:
@@ -65,7 +65,7 @@ jobs:
         done
         exit $missing
     # نسخة Node ثابتة (lts/* بتتغير لوحدها لما تنزل LTS جديدة) + cache للـ npm
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 26
         cache: npm
@@ -78,7 +78,7 @@ jobs:
       run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
     - name: Cache Playwright browsers
       id: pw-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ env.CROSS_BROWSER == '1' && 'all' || 'chromium' }}
@@ -127,7 +127,7 @@ jobs:
     - name: Test summary
       if: ${{ !cancelled() }}
       run: node .github/scripts/test-summary.js ci-results/results.json >> "$GITHUB_STEP_SUMMARY"
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
         name: playwright-report-${{ env.SUITE }}
