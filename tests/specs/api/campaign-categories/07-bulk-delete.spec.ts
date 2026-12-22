@@ -7,6 +7,8 @@ import { test, expect, createCategory, listCategories } from '../../../fixtures/
 //     فترة بعد المسح (شكلها cache مش بيتمسح مع الـ bulk – المسح الفردي مش بيعمل كده) – Failed لحد ما يتصلح.
 // ============================================================
 test.describe('API – Campaign categories @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('bulk delete categories removes them from the list', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'Bulk-deleted categories return 404 on show but still appear in GET /campaign-category (stale list after bulk delete)' });

@@ -7,6 +7,8 @@ import { test, expect, json, createAd, listAds } from '../../../fixtures/api.fix
 //  (إعلانات التست بتتشغّل لحظات لحد ما نوصل 4 وبعدين بتتمسح)
 // ============================================================
 test.describe('API – Ads settings @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('enabling a 5th active ad is rejected with 400', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'The 4-active-ads limit is not enforced: enabling a 5th ad returns 200' });

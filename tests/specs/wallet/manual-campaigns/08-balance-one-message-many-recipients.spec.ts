@@ -13,6 +13,8 @@ const ONE_MESSAGE = WalletCampaignPage.MESSAGE_PRICE.toFixed(2);
 //  التيست بيقع (Failed) طول ما الـ Bug موجود، ولما يتصلح هيعدّي لوحده.
 // ============================================================
 test.describe('Wallet Manual Campaign – Balance boundary', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('balance for one message is enough to start a multi-recipient campaign', { tag: '@bug' }, async ({ campaigns }) => {
         test.info().annotations.push({ type: 'bug', description: 'Start is blocked when balance < total estimated cost; the PDF requires only one message price' });

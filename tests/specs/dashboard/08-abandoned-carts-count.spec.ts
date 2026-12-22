@@ -7,6 +7,8 @@ import { test, expect } from '../../fixtures/dashboard.fixture';
 //  ➜ الـ API بيرجّع النسبة (100%) مكان العدد. التيست هيفضل Failed لحد ما يتصلح.
 // ============================================================
 test.describe('Dashboard – Abandoned carts count', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('abandoned carts count equals carts minus converted orders', { tag: '@bug' }, async ({ dashboard }) => {
         test.info().annotations.push({

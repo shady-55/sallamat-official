@@ -6,6 +6,8 @@ import { test, expect, json, approvedTestTemplates, listTemplates } from '../../
 //  🐞 بيرجّع 500 "حدث خطأ أثناء نسخ قالب الرسالة." ومفيش نسخة بتتعمل (Failed لحد ما يتصلح)
 // ============================================================
 test.describe('API – Message templates @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('duplicate template creates a copy', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'GET /message-templates/duplicate/{id} returns 500 and no copy is created' });

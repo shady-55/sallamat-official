@@ -45,6 +45,8 @@ npx playwright test tests/specs/wallet --grep @smoke
 
 **لوحده:** الـ smoke بيشتغل مع كل push أو PR على `main`.
 
+**كل ليلة:** الـ regression (كل التستات) بيشتغل لوحده الساعة 2 بالليل بتوقيت القاهرة.
+
 **يدوي من الموقع:** GitHub ➜ **Actions** ➜ **Playwright Tests** ➜ **Run workflow** ➜ اختار ➜ **Run workflow**
 
 | الاختيار | القيم | يعني إيه |
@@ -53,7 +55,11 @@ npx playwright test tests/specs/wallet --grep @smoke
 | `tests` | مسار فولدر أو فايل (اختياري) | مثال: `tests/specs/customers` أو `tests/specs/api/campaigns` – فاضي = الكل |
 | `browsers` | `chromium` / `all` | `all` ➜ تستات الـ UI على Chromium + Firefox + WebKit (Safari) |
 
+النتيجة السريعة: افتح الرن ➜ هتلاقي جدول (نجح / وقع / flaky + أسماء التستات اللي وقعت، والبجز المعروفة عليها 🐞) في صفحة الرن على طول.
+
 الريبورت: افتح الرن ➜ تحت **Artifacts** نزّل `playwright-report-<suite>` ➜ فك الضغط وافتح `index.html`.
+
+> تستات `@bug` بتتشغل مرة واحدة من غير retry (هي كده كده هتقع، والإعادة بتضيّع وقت ولوجين).
 
 **يدوي من التيرمنال (محتاج [GitHub CLI](https://cli.github.com/) + `gh auth login` مرة واحدة):**
 
@@ -1123,6 +1129,7 @@ $env:ARABIC_RAW="1"; npx playwright test tests/specs/customers/uploadCustomers.s
 ## ☁️ تشغيل على GitHub Actions (CI/CD)
 
 - **لوحده:** مع كل push أو PR على `main` بيشتغل **Smoke** (`@smoke`).
+- **كل ليلة:** الساعة 2 بالليل (القاهرة) بيشتغل **Regression** كامل.
 - **يدوي:** من GitHub: **Actions ← Playwright Tests ← Run workflow**، واختار **suite**:
   `smoke` (الأساسيات) أو `regression` (كل التستات) أو `bugs` (البجز المعروفة بس).
   وفي خانة المسار اكتب المسار من الأوامر اللي فوق (من غير `npx playwright test`)، أو سيبها فاضية.
