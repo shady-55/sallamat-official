@@ -6,6 +6,8 @@ import { test, expect } from '../../fixtures/dashboard.fixture';
 //  التيست هيفضل Failed لحد ما يتصلح.
 // ============================================================
 test.describe('Dashboard – Abandoned cart duration', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('abandoned cart duration is shown when the API returns it', { tag: '@bug' }, async ({ dashboard }) => {
         test.info().annotations.push({

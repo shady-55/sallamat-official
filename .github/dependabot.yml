@@ -1,0 +1,16 @@
+# بيفتح PR لوحده كل أسبوع لو فيه تحديث لـ Playwright / الباكدجات أو للـ GitHub Actions
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Playwright وباقي الباكدجات في PR واحد بدل PR لكل باكدج
+      dev-dependencies:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

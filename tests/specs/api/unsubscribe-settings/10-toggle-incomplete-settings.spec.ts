@@ -7,6 +7,8 @@ import { test, expect, getUnsubscribe, restoreUnsubscribe } from '../../../fixtu
 //  🐞 التوجل بيفعّل عادي (200) مع keywords_unsubscribe و confirmation_message = null – Failed لحد ما يتصلح
 // ============================================================
 test.describe('API – Unsubscribe settings @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('toggle does not activate incomplete settings', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'PUT /unsubscribe-settings/toggle activates settings with no keyword and no confirmation message (POST rejects the same data with 422)' });

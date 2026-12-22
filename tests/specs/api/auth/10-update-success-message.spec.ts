@@ -6,6 +6,8 @@ import { test, expect, json } from '../../../fixtures/api.fixture';
 //  🐞 بترجع "تم تحديث حالة الحماية بنجاح." (رسالة الحماية) – Failed لحد ما يتصلح
 // ============================================================
 test.describe('API – Authentication @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('update profile returns a profile success message', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'POST /auth/merchant/update returns the protection-status message "تم تحديث حالة الحماية بنجاح."' });

@@ -6,6 +6,8 @@ import { test, expect } from '../../../fixtures/api.fixture';
 //     (الحملات التلقائية والتصنيفات بيرجّعوا 404 صح في نفس الحالة)
 // ============================================================
 test.describe('API – Campaigns @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('delete a missing campaign returns 404', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'DELETE /campaign/{id} for a missing campaign returns 500 "لا يمكن حذف هذه الحملة." instead of 404' });

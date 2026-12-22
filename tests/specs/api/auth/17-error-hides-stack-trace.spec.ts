@@ -7,6 +7,8 @@ import { test, expect } from '../../../fixtures/api.fixture';
 //  🐞 بيرجّع exception + file (/var/www/...) + trace كامل ➜ APP_DEBUG شغال – Failed لحد ما يتصلح
 // ============================================================
 test.describe('API – Authentication @api @bug', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('error responses do not leak a stack trace', async ({ api }) => {
         test.info().annotations.push({ type: 'bug', description: 'Error responses (405/429) include exception, server file paths and the full stack trace (debug mode on)' });

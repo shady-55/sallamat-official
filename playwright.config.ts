@@ -70,6 +70,10 @@ export default defineConfig({
     ['html', { outputFolder: 'playwright-report', open: process.env.CI ? 'never' : 'always' }],
     /* في آخر كل رن: تنضيف الداتا اللي التستات عملتها (CLEANUP=0 ➜ يطفيه، CLEANUP_DRY_RUN=1 ➜ يطبع بس) */
     ['./tests/utils/cleanupReporter.ts'],
+    /* على GitHub Actions بس: github ➜ التست اللي وقع بيظهر على سطره في الكود، json ➜ ملخص الرن (.github/scripts/test-summary.js) */
+    ...(process.env.GITHUB_ACTIONS
+      ? ([['github'], ['json', { outputFile: 'ci-results/results.json' }]] as const)
+      : []),
   ],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
