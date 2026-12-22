@@ -7,6 +7,8 @@ import { test, expect } from '../../../fixtures/wallet.fixture';
 //  التيست بيقع (Failed) طول ما الـ Bug موجود، ولما يتصلح هيعدّي لوحده.
 // ============================================================
 test.describe('Wallet Transactions – Campaign type filter', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('"نوع الحملة" appears only when the type is "خصم الحملات"', { tag: '@bug' }, async ({ transactions }) => {
         test.info().annotations.push({ type: 'bug', description: '"نوع الحملة" filter is always visible, not only for campaign deductions' });

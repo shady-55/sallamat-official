@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Regression كامل كل ليلة الساعة 2 بالليل بتوقيت القاهرة (00:00 UTC)
+  schedule:
+    - cron: '0 0 * * *'
   # تشغيل يدوي: GitHub ← Actions ← Playwright Tests ← Run workflow
   workflow_dispatch:
     inputs:
@@ -17,6 +20,11 @@ on:
         description: 'مسار تيستات معين (اختياري) مثال: tests/specs/customers — سيبه فاضي لتشغيل الكل'
         required: false
         default: ''
+      browsers:
+        description: 'المتصفحات: chromium بس، أو all = Chromium + Firefox + WebKit (Safari) لتستات الـ UI'
+        type: choice
+        options: [chromium, all]
+        default: chromium
 
 # رن واحد بس في نفس الوقت: الأكونتات مشتركة واللوجين الكتير بيتقفل مؤقتًا
 concurrency:
@@ -25,13 +33,18 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ inputs.suite || 'smoke' }}
-    timeout-minutes: 60
+    # schedule ➜ regression | يدوي ➜ اللي اخترته | push / PR ➜ smoke
+    name: ${{ github.event_name == 'schedule' && 'regression' || inputs.suite || 'smoke' }}
+    # الـ regression (حوالي 400 تست على worker واحد) محتاج وقت أطول من الـ smoke
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.suite == 'regression') && 150 || 60 }}
     runs-on: ubuntu-latest
     env:
       TZ: Africa/Cairo
+      SUITE: ${{ github.event_name == 'schedule' && 'regression' || inputs.suite || 'smoke' }}
+      # all ➜ playwright.config بيضيف مشاريع firefox و webkit
+      CROSS_BROWSER: ${{ inputs.browsers == 'all' && '1' || '' }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     # بيوقف الرن من الأول لو أي secret ناقص أو فاضي (بدل ما التيستات تقع بـ 401 مش مفهوم)
     - name: Check test secrets
       env:
@@ -51,20 +64,39 @@ jobs:
           fi
         done
         exit $missing
-    - uses: actions/setup-node@v4
+    # نسخة Node ثابتة (lts/* بتتغير لوحدها لما تنزل LTS جديدة) + cache للـ npm
+    - uses: actions/setup-node@v7
       with:
-        node-version: lts/*
+        node-version: 26
+        cache: npm
     - name: Install dependencies
       run: npm ci
-    - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
+
+    # البراوزرات: Chromium بس إلا لو اخترت all ➜ والتنزيل بيتحفظ في cache للرن الجاي
+    - name: Get Playwright version
+      id: pw
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright browsers
+      id: pw-cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ env.CROSS_BROWSER == '1' && 'all' || 'chromium' }}
+    - name: Install Playwright browsers
+      if: steps.pw-cache.outputs.cache-hit != 'true'
+      run: npx playwright install --with-deps ${{ env.CROSS_BROWSER == '1' && 'chromium firefox webkit' || 'chromium' }}
+    # الـ cache بيحفظ البراوزرات بس، مكتبات النظام لازم تتسطب كل مرة
+    - name: Install Playwright system deps
+      if: steps.pw-cache.outputs.cache-hit == 'true'
+      run: npx playwright install-deps ${{ env.CROSS_BROWSER == '1' && 'chromium firefox webkit' || 'chromium' }}
+
     - name: Create test data from secrets
       env:
         VALID_EMAIL: ${{ secrets.TEST_VALID_EMAIL }}
         VALID_PASSWORD: ${{ secrets.TEST_VALID_PASSWORD }}
         INVALID_EMAIL: ${{ secrets.TEST_INVALID_EMAIL }}
         INVALID_PASSWORD: ${{ secrets.TEST_INVALID_PASSWORD }}
-        # أكونت المحفظة (تستات tests/specs/wallet على dev) – القالب ثابت MESSGAE + الرقم اللي الحملات اليدوية بتتبعت عليه
+        # أكونت المحفظة (تستات tests/specs/wallet على dev) – القالب ثابت test123 + الرقم اللي الحملات اليدوية بتتبعت عليه
         WALLET_EMAIL: ${{ secrets.TEST_WALLET_EMAIL }}
         WALLET_PASSWORD: ${{ secrets.TEST_WALLET_PASSWORD }}
         WALLET_PHONE: ${{ secrets.TEST_WALLET_PHONE }}
@@ -72,13 +104,16 @@ jobs:
         node -e "require('fs').writeFileSync('tests/testdata/testdata.json', JSON.stringify({
           validUser: { email: process.env.VALID_EMAIL, password: process.env.VALID_PASSWORD },
           invalidUser: { email: process.env.INVALID_EMAIL, password: process.env.INVALID_PASSWORD },
-          walletUser: { email: process.env.WALLET_EMAIL, password: process.env.WALLET_PASSWORD, templateName: 'MESSGAE', recipientPhone: process.env.WALLET_PHONE }
+          walletUser: { email: process.env.WALLET_EMAIL, password: process.env.WALLET_PASSWORD, templateName: 'test123', recipientPhone: process.env.WALLET_PHONE }
         }))"
+    # بيمسك أخطاء TypeScript قبل ما التستات تبدأ (لازم بعد testdata.json لأن الـ fixtures بتعمله import)
+    - name: Typecheck
+      run: npm run typecheck
     # smoke ➜ --grep @smoke | bugs ➜ --grep @bug | regression ➜ كل التستات
+    # (تستات @bug مفيهاش retry – test.describe.configure({ retries: 0 }) جوه كل spec)
     # (في آخر الرن الـ cleanupReporter بيمسح داتا التستات لوحده)
-    - name: Run Playwright tests (${{ inputs.suite || 'smoke' }})
+    - name: Run Playwright tests (${{ env.SUITE }})
       env:
-        SUITE: ${{ inputs.suite || 'smoke' }}
         TESTS_PATH: ${{ inputs.tests }}
       run: |
         case "$SUITE" in
@@ -87,10 +122,27 @@ jobs:
           *)     GREP="" ;;
         esac
         echo "Suite: $SUITE  $GREP  $TESTS_PATH"
+
+        # قبل الرن: لو مفيش تستات تتشغل ➜ رسالة واضحة بدل "No tests found"
+        # (--reporter=list عشان الـ html و الـ cleanup reporters ميشتغلوش مع --list)
+        count() { npx playwright test "$@" --list --reporter=list 2>/dev/null | grep -oE 'Total: [0-9]+' | grep -oE '[0-9]+' || echo 0; }
+        if [ "$(count $TESTS_PATH $GREP)" = 0 ]; then
+          if [ -n "$GREP" ] && [ -n "$TESTS_PATH" ] && [ "$(count $TESTS_PATH)" != 0 ]; then
+            echo "::error title=No $SUITE tests in this path::'$TESTS_PATH' has no tests tagged ${GREP#--grep }. Run the workflow again with suite = regression to run every test in it."
+          else
+            echo "::error title=No tests found::Nothing matches '$TESTS_PATH'. Check the path, for example tests/specs/customers or tests/specs/api/campaigns/01-list.spec.ts"
+          fi
+          exit 1
+        fi
+
         npx playwright test $TESTS_PATH $GREP
-    - uses: actions/upload-artifact@v4
+    # ملخص النتيجة (نجح / وقع / flaky + أسماء التستات اللي وقعت) في صفحة الرن على طول
+    - name: Test summary
+      if: ${{ !cancelled() }}
+      run: node .github/scripts/test-summary.js ci-results/results.json >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
-        name: playwright-report-${{ inputs.suite || 'smoke' }}
+        name: playwright-report-${{ env.SUITE }}
         path: playwright-report/
         retention-days: 30

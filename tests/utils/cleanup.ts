@@ -11,17 +11,20 @@ import { request, type APIRequestContext } from '@playwright/test';
  *  - الحملات التلقائية: لو شغالة بتتوقف وبعدين تتمسح                    PUT  /api/automated-campaigns/{id}/enable-disable
  *                                                                        DELETE /api/automated-campaigns/{id}
  *  - مجموعات العملاء:   بتتمسح                                            DELETE /api/customer-groups/{id}
+ *  - تصنيفات الحملات:   بتتمسح (تستات الـ API – "Auto Category API …")     DELETE /api/campaign-category/{id}
  *
  *  مش بيتلمس: القوالب (مرتبطة بـ Meta)، الحملات اللي اتبعتت، الشحنات "قيد المعالجة" (مفيش API لإلغائها).
  */
 
-/** أسماء التستات: "Auto Campaign 1796...", "AutoGroup_1796...", "Auto Group 1796...", "Wallet Draft 1796...", "Bug evidence 1796..." */
-export const TEST_DATA_NAME = /^(Auto Campaign|AutoGroup|Auto Group|Wallet|Bug evidence)(?![A-Za-z]).*(?<!\d)1\d{12}(?!\d)/;
+/** أسماء التستات: "Auto Campaign 1796...", "AutoGroup_1796...", "Auto Group 1796...", "Auto Category API 1796...", "Wallet Draft 1796...", "Bug evidence 1796..." */
+export const TEST_DATA_NAME = /^(Auto Campaign|AutoGroup|Auto Group|Auto Category|Wallet|Bug evidence)(?![A-Za-z]).*(?<!\d)1\d{12}(?!\d)/;
 
 /** الـ prefixes اللي بنبحث بيها في الـ API (filter[name]) */
 const SEARCH = {
     campaigns: ['Auto Campaign', 'Wallet', 'Bug evidence'],
-    groups: ['AutoGroup', 'Auto Group'],
+    // 🐞 filter[name] بتاع المجموعات بيرجّع 0 لو النص فيه مسافة ➜ بندوّر بكلمة واحدة والـ regex بيفلتر
+    groups: ['Auto'],
+    categories: ['Auto Category'],
 };
 
 export type CleanupAccount = {
@@ -67,13 +70,13 @@ async function sessionFor(account: CleanupAccount): Promise<{ ctx: APIRequestCon
     return { ctx, token };
 }
 
-/** كل العناصر اللي اسمها فيه النص ده (كل الصفحات) */
-async function listByName(ctx: APIRequestContext, url: string, token: string, name: string): Promise<Item[]> {
+/** كل العناصر اللي اسمها فيه النص ده (كل الصفحات) – name = null ➜ من غير filter (التصنيفات مش بتقبل filter[name]) */
+async function listByName(ctx: APIRequestContext, url: string, token: string, name: string | null): Promise<Item[]> {
     const items: Item[] = [];
     for (let page = 1; page <= 20; page++) {
         const res = await ctx.get(url, {
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-            params: { page, paginate: 50, 'filter[name]': name },
+            params: { page, paginate: 50, ...(name === null ? {} : { 'filter[name]': name }) },
         });
         if (!res.ok()) throw new Error(`GET ${url} ➜ ${res.status()}`);
         const json = await res.json();
@@ -120,6 +123,16 @@ export async function cleanupAccount(account: CleanupAccount, dryRun = false): P
                 if (!ok) continue;
             }
             await run(`تلقائية: ${c.name}`, () => ctx.delete(`${api}/automated-campaigns/${c.id}`, auth), result.deleted);
+        }
+
+        // ===== تصنيفات الحملات (تستات الـ API) =====
+        // GET /campaign-category بيرفض filter[name] (400) ➜ بنجيب الكل والـ regex بيفلتر
+        const categories = unique(await listByName(ctx, `${api}/campaign-category`, token, null))
+            .filter((c) => SEARCH.categories.some((p) => c.name.startsWith(p)) && TEST_DATA_NAME.test(c.name));
+        for (const c of categories) {
+            // 🐞 التصنيفات اللي اتمسحت bulk بتفضل في الليست فترة بس بترجّع 404 ➜ مفيش حاجة نمسحها
+            if ((await ctx.get(`${api}/campaign-category/${c.id}`, auth).catch(() => null))?.status() === 404) continue;
+            await run(`تصنيف: ${c.name}`, () => ctx.delete(`${api}/campaign-category/${c.id}`, auth), result.deleted);
         }
 
         // ===== مجموعات العملاء =====

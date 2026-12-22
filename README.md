@@ -32,6 +32,7 @@
 | الجزء في الموقع | التستات |
 |---|---|
 | **تسجيل الدخول** | فتح صفحة اللوجين، دخول صحيح، باسوورد غلط، حقول فاضية + نفس الحالات على مستوى الـ API |
+| **الرئيسية (Dashboard)** | كروت الإحصائيات، معدل التحويل، الهدف الشهري، جدول أعلى العملاء وأعلى السلال المتروكة (كلهم بيتقارنوا بـ `/api/statistics/*`)، فلتر التاريخ على الـ charts، تعديل الهدف الشهري + الـ validation (صفر، سالب، فاضي، كسر، أكبر من الحد الأقصى) + 2 bugs |
 | **الحملات اليدوية** | إنشاء حملة يدوية كاملة (اسم ← جمهور ← قالب ← إنشاء) |
 | **فلاتر الحملات اليدوية** | مربع البحث + كل فلتر لوحده: الحالة، القالب، حالة القالب، المجموعة، نطاق التاريخ، الترتيب الزمني |
 | **فلاتر الحملات التلقائية** | مربع البحث + كل فلتر لوحده: الحالة، الحدث، حالة القالب، نطاق التاريخ، الترتيب الزمني |
@@ -110,6 +111,19 @@ sallamat-official/
 │   │   │       ├── 10-create-cancel.spec.ts
 │   │   │       ├── 11-create-close-icon.spec.ts
 │   │   │       └── 12-create-duplicate-name.spec.ts
+│   │   ├── dashboard/                  # الرئيسية – كل كيس في فايل
+│   │   │   ├── 01-summary-cards.spec.ts
+│   │   │   ├── 02-conversion-rate.spec.ts
+│   │   │   ├── 03-monthly-goal.spec.ts
+│   │   │   ├── 04-top-customers.spec.ts
+│   │   │   ├── 05-top-abandoned-carts.spec.ts
+│   │   │   ├── 06-chart-date-filter.spec.ts
+│   │   │   ├── 07-edit-monthly-goal.spec.ts
+│   │   │   ├── 08-abandoned-carts-count.spec.ts
+│   │   │   ├── 09-abandoned-cart-duration.spec.ts
+│   │   │   ├── 10-goal-invalid-values.spec.ts
+│   │   │   ├── 11-goal-above-max.spec.ts
+│   │   │   └── 12-goal-max-value.spec.ts
 │   │   ├── whatsapp-widget/            # واتساب ودجت – كل كيس في فايل
 │   │   │   ├── 01-update-content.spec.ts
 │   │   │   ├── 02-main-title-validation.spec.ts
@@ -129,6 +143,7 @@ sallamat-official/
 │   ├── pages/                      # Page Objects (اللوكيتورز والأكشنز لكل صفحة)
 │   │   ├── BasePage.ts
 │   │   ├── LoginPage.ts
+│   │   ├── DashboardPage.ts
 │   │   ├── ManualCampaignPage.ts
 │   │   ├── CampaignsListPage.ts
 │   │   ├── ManualCampaignsListPage.ts
@@ -145,6 +160,7 @@ sallamat-official/
 │   │   └── SettingsPage.ts
 │   ├── fixtures/                   # Playwright fixtures (تجهيز مشترك قبل التستات)
 │   │   ├── campaignsList.fixture.ts
+│   │   ├── dashboard.fixture.ts
 │   │   ├── adsList.fixture.ts
 │   │   ├── customersList.fixture.ts
 │   │   ├── customerGroups.fixture.ts
@@ -306,6 +322,29 @@ sallamat-official/
 | `11-create-close-icon.spec.ts` | علامة X تقفل النافذة من غير POST ولا مجموعة جديدة |
 | `12-create-duplicate-name.spec.ts` | اسم مكرر ➜ 422 + رسالة "اسم الجروب مستخدم بالفعل"، والنافذة تفضل مفتوحة ومفيش مجموعة مكررة |
 
+#### `specs/dashboard/` – الرئيسية (Dashboard)
+
+الصفحة الرئيسية `/home`. كل الأرقام اللي بتظهر جاية من `/api/statistics/*`، فالتستات بتقرا الـ Response وقت فتح الصفحة (`dashboard.data`) وبتقارنه باللي ظاهر في الشاشة.
+بتستخدم `dashboard.fixture.ts` (login واحد لكل worker). شغّلهم بـ `--workers=1` أو `npm run test:dashboard`.
+
+| الملف | بيعمل إيه | بيحفظ؟ |
+|---|---|---|
+| `01-summary-cards.spec.ts` | الـ 5 كروت (جهات الاتصال، السلات المتروكة النشطة، قيمتها، التحويلات الناجحة، الزوار) = `/api/statistics/summary` | ❌ |
+| `02-conversion-rate.spec.ts` | عدد السلات المحوّلة + نسبة التحويل = `summary.conversion_rate`، والنسبتين مجموعهم 100% | ❌ |
+| `03-monthly-goal.spec.ts` | القيمة المنجزة + الهدف + النسبة، والنسبة = المنجز ÷ الهدف | ❌ |
+| `04-top-customers.spec.ts` | جدول أعلى 5 عملاء = `/api/statistics/orders` (الاسم، الرقم، التاريخ، عدد مرات الشراء، السعر) ومترتبين | ❌ |
+| `05-top-abandoned-carts.spec.ts` | جدول أعلى 5 سلال متروكة = `/api/statistics/cart` ومترتبين بالسعر | ❌ |
+| `06-chart-date-filter.spec.ts` | فلتر التاريخ (1 ➜ 10 الشهر اللي فات) على chart السلات المتروكة (`charts-cart-revenue`) وchart العائد (`charts-cart`) ➜ الطلب بنفس التاريخين و200 | ❌ |
+| `07-edit-monthly-goal.spec.ts` | تعديل الهدف (`POST /api/auth/merchant/update`) ➜ ريفريش ➜ لسه محفوظ | ✅ وبيرجّع |
+| `08-abandoned-carts-count.spec.ts` | 🐞 BUG-01: `abandoned_carts_count` بيرجع النسبة (100) مكان العدد (2) – Failed لحد ما يتصلح | ❌ |
+| `09-abandoned-cart-duration.spec.ts` | 🐞 BUG-02: عمود "مدة بقاء السلة" بيعرض "-" مع إن الـ API فيه المدة – Failed لحد ما يتصلح | ❌ |
+| `10-goal-invalid-values.spec.ts` | صفر / سالب / فاضي / كسر ➜ "الهدف الشهري يجب أن يكون رقم صحيح أكبر من صفر" ومفيش request (تيست لكل قيمة) | ❌ |
+| `11-goal-above-max.spec.ts` | 1,000,000,000 ➜ 422 من الـ API + "فشل في تحديث الهدف الشهري" والهدف مش بيتغيّر | ❌ |
+| `12-goal-max-value.spec.ts` | 999,999,999 (الحد الأقصى) بيتحفظ | ✅ وبيرجّع |
+
+> ⚠️ `07` و`12` بيغيّروا الهدف الشهري للأكونت المشترك، وبيرجّعوا القيمة الأصلية في `finally` **حتى لو التيست فشل**.
+> تفاصيل الـ bugs والأسئلة المفتوحة في `bug-reports/dashboard/`.
+
 #### `specs/whatsapp-widget/` – واتساب ودجت
 
 كل كيس في فايل لوحده. التستات اللي بتحفظ بتتأكد من 3 حاجات:
@@ -355,6 +394,7 @@ sallamat-official/
 |---|---|---|
 | `BasePage.ts` | **الأساس** – كل الصفحات بتورث منه | `enableApiLogging()`: بيطبع كل API call في التيرمنال (Payload / Preview / Response) مرة واحدة. `muteApiLogging()` / `unmuteApiLogging()`: بيوقف الطباعة مؤقتًا لخطوات مش جزء من الأكشن (زي الـ 401 المتوقعة بعد تغيير الباسوورد) |
 | `LoginPage.ts` | صفحة تسجيل الدخول | `goto()`, `login(email, password)`, `expectLoggedIn()`, `expectStillOnLogin()` |
+| `DashboardPage.ts` | الرئيسية (Dashboard) | `open()` (بيرجّع داتا summary / orders / cart في `data`), `cardValue(title)`, `conversionValue(title)`, `readRows()`, `filterChart(chart, from, to, monthsBack)`, `setMonthlyGoal(value)`, `trySetMonthlyGoal(value)` (بيرجّع null لو مفيش request), `closeGoalDialog()` + ثوابت `SUMMARY_CARDS` و`CHARTS` |
 | `ManualCampaignPage.ts` | إنشاء حملة يدوية | `openManualCampaigns()`, `fillCampaignName()`, `selectAudience()`, `selectTemplate()`, `clickCreateCampaign()` |
 | `CampaignsListPage.ts` | **الأساس المشترك** لقوائم الحملات (اليدوية والتلقائية) – كل الكود بتاع البحث والفلاتر والجدول هنا، والصفحتين اللي تحت بيورثوا منه | `open()`, `search()`, `selectFilter(label, option)`, `getFilterOptions()`, `selectDateRange(from, to)`, `getColumnValues()`, `getNames()`, `expectAllRows()`, `printTable()` + `campaignsFrom(res)` بيقرا الحملات من الـ Response |
 | `ManualCampaignsListPage.ts` | قائمة الحملات اليدوية | بيحدد الرابط والـ API ومربع البحث + ثابت `COLUMN` بأرقام أعمدة الجدول |
@@ -378,6 +418,7 @@ sallamat-official/
 | الملف | بيعمل إيه |
 |---|---|
 | `campaignsList.fixture.ts` | بيستخدمه ملفات `manual-filters/` و`auto-filters/`. **بيعمل login مرة واحدة بس لكل worker** ويحفظ الـ session (`storageState`) ويعيد استخدامها في كل التستات – لأن الموقع بيرفض logins كتير ورا بعض. بعدين بيفعّل طباعة الـ APIs ويفتح الصفحة من غير فلاتر، ويدّي التيست الصفحة جاهزة: `manualList` (الحملات اليدوية) أو `autoList` (الحملات التلقائية). بعد التيست بيعمل `page.pause()` (إلا لو `CI` أو `NO_PAUSE=1`) |
+| `dashboard.fixture.ts` | بيستخدمه `dashboard/`. نفس فكرة الـ session المشتركة (login واحد لكل worker) ← يفتح `/home` ويحفظ داتا الـ APIs في `dashboard.data` ← يطبع طلبات الحفظ بس. بيدّي التيست `dashboard` |
 | `adsList.fixture.ts` | بيستخدمه `ads/filters/`. نفس الـ session المشتركة ← يفتح صفحة داخلية ← يضغط تاب "صندوق الإعلان" في السيدبار ← يطبع APIs الإعلانات. بيدّي التيست `adsList` |
 | `customersList.fixture.ts` | بيستخدمه `customers/filters/`. نفس الـ session ← يفتح صفحة العملاء من غير فلاتر ← يطبع `GET /api/customers` لنتيجة الأكشن بس (مش تحميل الصفحة). بيدّي التيست `customersList` |
 | `customerGroups.fixture.ts` | بيستخدمه `customers/groups/`. نفس الـ session ← يفتح صفحة العملاء ← تاب "المجموعات" (`groupsList`) ← يطبع APIs المجموعات. `group` ➜ مجموعة جديدة باسم فريد للتيست. بعد التيست بيحذف كل مجموعة التيست عملها |
@@ -624,7 +665,7 @@ node performance/capture-endpoints.js
 
 | الملف | فيه إيه |
 |---|---|
-| `report.html` | تقرير الأتمتة (عربي، مقاس A4): ملخص تنفيذي، اللي اتعمل في كل وحدة وعدد التستات (153 تيست في 114 ملف)، **وحدة المحفظة** (53 تيست + 5 bugs)، بنية الإطار، **نتايج اختبارات الأداء** (لحد 100 مستخدم + Stress / CRUD / Login / سرعة الصفحات)، تقييم أداة **e2e** كإضافة محتملة (مقارنة مع Playwright، الفوايد، المخاطر)، والتوصية بتجربة محدودة (PoC) |
+| `report.html` | تقرير الأتمتة (عربي، مقاس A4): ملخص تنفيذي، اللي اتعمل في كل وحدة وعدد التستات (165 تيست في 126 ملف)، **الرئيسية (Dashboard)** (12 تيست + 2 bugs)، **وحدة المحفظة** (53 تيست + 5 bugs)، بنية الإطار، **نتايج اختبارات الأداء** (لحد 100 مستخدم + Stress / CRUD / Login / سرعة الصفحات)، تقييم أداة **e2e** كإضافة محتملة (مقارنة مع Playwright، الفوايد، المخاطر)، والتوصية بتجربة محدودة (PoC) |
 | `Sallamat-Automation-Report.pdf` | نفس التقرير كـ PDF جاهز للإرسال |
 
 لو عدّلت التقرير: عدّل `report.html` وافتحه في البراوزر ← Print ← Save as PDF عشان تطلّع الـ PDF من جديد.

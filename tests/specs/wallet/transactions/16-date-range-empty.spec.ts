@@ -12,6 +12,8 @@ import { previousMonthDays } from '../../../utils/dates';
 //  التيست بيقع (Failed) طول ما الـ Bug موجود، ولما يتصلح هيعدّي لوحده.
 // ============================================================
 test.describe('Wallet Transactions – Date range', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('a period with no transactions shows "لا توجد معاملات مسجلة" and zero totals', { tag: '@bug' }, async ({ transactions }) => {
         test.info().annotations.push({ type: 'bug', description: 'Empty period shows "لا توجد نتائج مطابقة" instead of "لا توجد معاملات مسجلة"' });

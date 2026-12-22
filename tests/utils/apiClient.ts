@@ -1,0 +1,192 @@
+import fs from 'fs';
+import path from 'path';
+import { request as pwRequest, test, type APIRequestContext, type APIResponse } from '@playwright/test';
+import testData from '../testdata/testdata.json';
+import { sendAndLog } from './apiLogger';
+import { API_URL } from './env';
+
+/**
+ * Client للـ API tests (tests/specs/api) – بيكلم الـ backend مباشرة بـ Passport bearer token.
+ *
+ * الـ token:
+ *  - بيتعمل login واحد بس (POST /auth/merchant/login) وبيتحفظ في playwright/.auth/api-token.json (gitignored)
+ *  - الرن اللي بعده بيستخدم نفس الـ token لو لسه شغال (GET /auth/merchant/show) ➜ مفيش login تاني
+ *  - الـ workers بيستنوا بعض (lock file) ➜ worker واحد بس اللي بيعمل login
+ *  ده عشان الـ demo بيرفض logins كتير ورا بعض (بيرجّع "البريد أو كلمة المرور غير صحيحة").
+ */
+const TOKEN_FILE = path.resolve('playwright/.auth/api-token.json');
+const LOCK_FILE = TOKEN_FILE + '.lock';
+
+type Query = Record<string, string | number | boolean | Array<string | number> | undefined>;
+
+/** { a: 1, 'filter[ids][]': [1,2] } ➜ ?a=1&filter[ids][]=1&filter[ids][]=2  (الأقواس بتفضل مقروءة في اللوج) */
+function toQuery(params?: Query): string {
+    if (!params) return '';
+    const parts: string[] = [];
+    for (const [k, v] of Object.entries(params)) {
+        if (v === undefined) continue;
+        for (const item of Array.isArray(v) ? v : [v]) parts.push(`${k}=${encodeURIComponent(String(item))}`);
+    }
+    return parts.length ? `?${parts.join('&')}` : '';
+}
+
+async function isTokenValid(ctx: APIRequestContext, token: string): Promise<boolean> {
+    const res = await ctx.get(`${API_URL}/auth/merchant/show`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    }).catch(() => null);
+    return !!res?.ok();
+}
+
+async function login(ctx: APIRequestContext): Promise<string> {
+    const { email, password } = testData.validUser;
+    const res = await ctx.post(`${API_URL}/auth/merchant/login`, {
+        headers: { Accept: 'application/json' },
+        data: { email, password },
+    });
+    const body = await res.json().catch(() => null);
+    const token = body?.data?.token as string | undefined;
+    if (!res.ok() || !token) {
+        throw new Error(`API login failed [${res.status()}]: ${body?.msg ?? 'no token'} ` +
+            '(لو الباسورد صح فده غالبًا throttling – استنى دقيقة)');
+    }
+    return token;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 429 Too Many Requests (الـ throttle: login والباسورد حوالي 3 في الدقيقة)
+ * ➜ نستنى المدة اللي السيرفر قالها (Retry-After) ونبعت تاني، بدل ما التيست يقع على حاجة مش بج.
+ * وقت التيست بيزيد بنفس مدة الانتظار عشان ميعملش timeout.
+ */
+const MAX_429_RETRIES = 2;
+async function sendWithThrottleWait(label: string, send: () => Promise<APIResponse>): Promise<APIResponse> {
+    for (let attempt = 0; ; attempt++) {
+        const res = await send();
+        if (res.status() !== 429 || attempt >= MAX_429_RETRIES) return res;
+        const retryAfter = Number(res.headers()['retry-after']);
+        const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 20_000, 65_000) + 1_000;
+        try { const info = test.info(); info.setTimeout(info.timeout + waitMs); } catch { /* مش جوه تيست */ }
+        console.log(`⏳ ${label}: 429 Too Many Requests ➜ waiting ${Math.round(waitMs / 1000)}s then retrying (${attempt + 1}/${MAX_429_RETRIES})`);
+        await sleep(waitMs);
+    }
+}
+
+/** token صالح: من الملف لو لسه شغال، وإلا login واحد (worker واحد بس بيعمله والباقي بيستنى) */
+export async function getApiToken(): Promise<string> {
+    fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true });
+    const ctx = await pwRequest.newContext();
+    try {
+        for (let attempt = 0; attempt < 120; attempt++) {
+            const cached = fs.existsSync(TOKEN_FILE) ? JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8')) : null;
+            if (cached?.apiUrl === API_URL && cached?.email === testData.validUser.email && cached?.token
+                && await isTokenValid(ctx, cached.token)) {
+                return cached.token;
+            }
+
+            // lock: worker واحد بس يعمل login
+            let fd: number | null = null;
+            try { fd = fs.openSync(LOCK_FILE, 'wx'); } catch { /* حد تاني بيعمل login */ }
+            if (fd === null) {
+                // lock قديم (رن اتقفل في النص) ➜ نشيله
+                const lock = fs.statSync(LOCK_FILE, { throwIfNoEntry: false });
+                if (lock && Date.now() - lock.mtimeMs > 60_000) fs.rmSync(LOCK_FILE, { force: true });
+                await sleep(500);
+                continue;
+            }
+            try {
+                const token = await login(ctx);
+                fs.writeFileSync(TOKEN_FILE, JSON.stringify({ apiUrl: API_URL, email: testData.validUser.email, token }));
+                return token;
+            } finally {
+                fs.closeSync(fd);
+                fs.rmSync(LOCK_FILE, { force: true });
+            }
+        }
+        throw new Error('Timed out waiting for the API token');
+    } finally {
+        await ctx.dispose();
+    }
+}
+
+export type CallOptions = {
+    params?: Query;
+    data?: unknown;
+    /** multipart/form-data (إنشاء وتعديل القوالب) – قيم نصية أو ملفات */
+    multipart?: Record<string, string | number | boolean | { name: string; mimeType: string; buffer: Buffer }>;
+    /** اسم الـ call في اللوج والريبورت (الافتراضي: METHOD path) */
+    label?: string;
+    headers?: Record<string, string>;
+};
+
+export class SallamatApi {
+    /** IDs المجموعات اللي التيست عملها – الـ fixture بيمسحها بعد التيست */
+    readonly createdGroupIds = new Set<number>();
+    /** IDs الإعلانات اللي التيست عملها – الـ fixture بيمسحها بعد التيست */
+    readonly createdAdIds = new Set<number>();
+    /** IDs الحملات اليدوية (مسودات) اللي التيست عملها – بتتمسح بعد التيست */
+    readonly createdCampaignIds = new Set<number>();
+    /** IDs الحملات التلقائية اللي التيست عملها – بتتقفل (لو اتفعلت) وتتمسح بعد التيست */
+    readonly createdAutoCampaignIds = new Set<number>();
+    /** IDs تصنيفات الحملات اللي التيست عملها – بتتمسح بعد التيست */
+    readonly createdCategoryIds = new Set<number>();
+
+    constructor(readonly ctx: APIRequestContext, private readonly token: string | null) {}
+
+    /** نفس الـ client من غير Authorization header (لتستات 401) */
+    withoutToken(): SallamatApi {
+        return new SallamatApi(this.ctx, null);
+    }
+
+    /** بيبعت الـ request ويطبع Payload / Response في التيرمنال والريبورت */
+    async call(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', apiPath: string, opts: CallOptions = {}): Promise<APIResponse> {
+        const url = `${API_URL}${apiPath}${toQuery(opts.params)}`;
+        const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
+        if (this.token) headers.Authorization = `Bearer ${this.token}`;
+        return sendAndLog(
+            opts.label ?? `${method} ${apiPath}`,
+            method,
+            url,
+            (opts.multipart ?? opts.data) as Record<string, unknown> | undefined,
+            () => sendWithThrottleWait(opts.label ?? `${method} ${apiPath}`,
+                () => this.ctx.fetch(url, { method, headers, ...(opts.multipart ? { multipart: opts.multipart } : { data: opts.data }) })),
+        );
+    }
+
+    get(apiPath: string, opts?: CallOptions) { return this.call('GET', apiPath, opts); }
+    post(apiPath: string, data?: unknown, opts?: CallOptions) { return this.call('POST', apiPath, { ...opts, data }); }
+    put(apiPath: string, data?: unknown, opts?: CallOptions) { return this.call('PUT', apiPath, { ...opts, data }); }
+    delete(apiPath: string, data?: unknown, opts?: CallOptions) { return this.call('DELETE', apiPath, { ...opts, data }); }
+
+    /** مسح من غير لوج (للتنضيف بعد التيست) */
+    async quietDelete(apiPath: string): Promise<number> {
+        return this.quiet('DELETE', apiPath);
+    }
+
+    /** request من غير لوج (للتنضيف بعد التيست) ➜ الـ status (0 = network error) */
+    async quiet(method: 'GET' | 'PUT' | 'DELETE', apiPath: string): Promise<number> {
+        const res = await this.ctx.fetch(`${API_URL}${apiPath}`, {
+            method,
+            headers: { Accept: 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+        }).catch(() => null);
+        return res?.status() ?? 0;
+    }
+
+    /** GET من غير لوج ➜ JSON body (أو null) */
+    async quietJson(apiPath: string): Promise<any> {
+        const res = await this.ctx.get(`${API_URL}${apiPath}`, {
+            headers: { Accept: 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+        }).catch(() => null);
+        return res?.ok() ? res.json().catch(() => null) : null;
+    }
+}
+
+/** body الـ response كـ JSON (بيرمي error واضح لو مش JSON) */
+export async function json<T = any>(res: APIResponse): Promise<T> {
+    const text = await res.text();
+    try {
+        return JSON.parse(text) as T;
+    } catch {
+        throw new Error(`Response is not JSON [${res.status()}]: ${text.slice(0, 300)}`);
+    }
+}

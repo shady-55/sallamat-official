@@ -9,6 +9,8 @@ import { WalletTopUpPage } from '../../../pages/WalletTopUpPage';
 //  التيست بيقع (Failed) طول ما الـ Bug موجود، ولما يتصلح هيعدّي لوحده.
 // ============================================================
 test.describe('Wallet Top-up – Limits', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('an amount above the maximum top-up limit is rejected', { tag: '@bug' }, async ({ topUp, blockedTopUps }) => {
         test.info().annotations.push({ type: 'bug', description: 'Top-up accepts 999,999,999 EGP – no min/max limits are enforced' });
