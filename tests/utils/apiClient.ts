@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { request as pwRequest, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { request as pwRequest, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import testData from '../testdata/testdata.json';
 import { sendAndLog } from './apiLogger';
 import { API_URL } from './env';
@@ -53,6 +53,24 @@ async function login(ctx: APIRequestContext): Promise<string> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 429 Too Many Requests (الـ throttle: login والباسورد حوالي 3 في الدقيقة)
+ * ➜ نستنى المدة اللي السيرفر قالها (Retry-After) ونبعت تاني، بدل ما التيست يقع على حاجة مش بج.
+ * وقت التيست بيزيد بنفس مدة الانتظار عشان ميعملش timeout.
+ */
+const MAX_429_RETRIES = 2;
+async function sendWithThrottleWait(label: string, send: () => Promise<APIResponse>): Promise<APIResponse> {
+    for (let attempt = 0; ; attempt++) {
+        const res = await send();
+        if (res.status() !== 429 || attempt >= MAX_429_RETRIES) return res;
+        const retryAfter = Number(res.headers()['retry-after']);
+        const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 20_000, 65_000) + 1_000;
+        try { const info = test.info(); info.setTimeout(info.timeout + waitMs); } catch { /* مش جوه تيست */ }
+        console.log(`⏳ ${label}: 429 Too Many Requests ➜ waiting ${Math.round(waitMs / 1000)}s then retrying (${attempt + 1}/${MAX_429_RETRIES})`);
+        await sleep(waitMs);
+    }
+}
 
 /** token صالح: من الملف لو لسه شغال، وإلا login واحد (worker واحد بس بيعمله والباقي بيستنى) */
 export async function getApiToken(): Promise<string> {
@@ -130,7 +148,8 @@ export class SallamatApi {
             method,
             url,
             (opts.multipart ?? opts.data) as Record<string, unknown> | undefined,
-            () => this.ctx.fetch(url, { method, headers, ...(opts.multipart ? { multipart: opts.multipart } : { data: opts.data }) }),
+            () => sendWithThrottleWait(opts.label ?? `${method} ${apiPath}`,
+                () => this.ctx.fetch(url, { method, headers, ...(opts.multipart ? { multipart: opts.multipart } : { data: opts.data }) })),
         );
     }
 
