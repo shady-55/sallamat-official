@@ -122,6 +122,19 @@ jobs:
           *)     GREP="" ;;
         esac
         echo "Suite: $SUITE  $GREP  $TESTS_PATH"
+
+        # قبل الرن: لو مفيش تستات تتشغل ➜ رسالة واضحة بدل "No tests found"
+        # (--reporter=list عشان الـ html و الـ cleanup reporters ميشتغلوش مع --list)
+        count() { npx playwright test "$@" --list --reporter=list 2>/dev/null | grep -oE 'Total: [0-9]+' | grep -oE '[0-9]+' || echo 0; }
+        if [ "$(count $TESTS_PATH $GREP)" = 0 ]; then
+          if [ -n "$GREP" ] && [ -n "$TESTS_PATH" ] && [ "$(count $TESTS_PATH)" != 0 ]; then
+            echo "::error title=No $SUITE tests in this path::'$TESTS_PATH' has no tests tagged ${GREP#--grep }. Run the workflow again with suite = regression to run every test in it."
+          else
+            echo "::error title=No tests found::Nothing matches '$TESTS_PATH'. Check the path, for example tests/specs/customers or tests/specs/api/campaigns/01-list.spec.ts"
+          fi
+          exit 1
+        fi
+
         npx playwright test $TESTS_PATH $GREP
     # ملخص النتيجة (نجح / وقع / flaky + أسماء التستات اللي وقعت) في صفحة الرن على طول
     - name: Test summary
