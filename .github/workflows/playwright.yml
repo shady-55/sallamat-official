@@ -71,9 +71,6 @@ jobs:
         cache: npm
     - name: Install dependencies
       run: npm ci
-    # بيمسك أخطاء TypeScript في ثواني قبل ما التستات تبدأ
-    - name: Typecheck
-      run: npm run typecheck
 
     # البراوزرات: Chromium بس إلا لو اخترت all ➜ والتنزيل بيتحفظ في cache للرن الجاي
     - name: Get Playwright version
@@ -109,6 +106,9 @@ jobs:
           invalidUser: { email: process.env.INVALID_EMAIL, password: process.env.INVALID_PASSWORD },
           walletUser: { email: process.env.WALLET_EMAIL, password: process.env.WALLET_PASSWORD, templateName: 'test123', recipientPhone: process.env.WALLET_PHONE }
         }))"
+    # بيمسك أخطاء TypeScript قبل ما التستات تبدأ (لازم بعد testdata.json لأن الـ fixtures بتعمله import)
+    - name: Typecheck
+      run: npm run typecheck
     # smoke ➜ --grep @smoke | bugs ➜ --grep @bug | regression ➜ كل التستات
     # (تستات @bug مفيهاش retry – test.describe.configure({ retries: 0 }) جوه كل spec)
     # (في آخر الرن الـ cleanupReporter بيمسح داتا التستات لوحده)
