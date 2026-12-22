@@ -8,6 +8,8 @@ import { isoDay } from '../../../utils/dates';
 //  التيست بيقع (Failed) طول ما الـ Bug موجود، ولما يتصلح هيعدّي لوحده.
 // ============================================================
 test.describe('Wallet Transactions – Date range', () => {
+    // بج معروف ➜ المفروض يقع، فمفيش retry (الإعادة بتضيّع وقت ولوجين على الأكونت)
+    test.describe.configure({ retries: 0 });
 
     test('future days cannot be selected in the period calendar', { tag: '@bug' }, async ({ transactions }) => {
         test.info().annotations.push({ type: 'bug', description: 'Transactions period calendar allows future dates' });

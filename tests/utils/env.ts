@@ -12,3 +12,9 @@ const clean = (url: string) => url.replace(/\/+$/, '');
 
 export const BASE_URL = clean(process.env.BASE_URL || 'https://demo.sallamaat.com');
 export const WALLET_BASE_URL = clean(process.env.WALLET_BASE_URL || 'https://dev.sallamaat.com');
+
+/**
+ * API_URL ➜ الـ backend اللي الـ API tests (tests/specs/api) بتكلمه مباشرة.
+ * الافتراضي: نفس بيئة BASE_URL بس على api.  (https://demo.sallamaat.com ➜ https://api.demo.sallamaat.com/api)
+ */
+export const API_URL = clean(process.env.API_URL || BASE_URL.replace('://', '://api.') + '/api');
