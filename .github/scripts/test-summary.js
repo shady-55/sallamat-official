@@ -14,22 +14,36 @@ const report = JSON.parse(fs.readFileSync(file, 'utf8'));
 const s = report.stats || {};
 const minutes = Math.round((s.duration || 0) / 60000);
 
-// كل التستات اللي وقعت (حتى بعد الـ retries) مع الملف والبراوزر
-const failed = [];
+// كل التستات مقسّمة حسب النتيجة (failed = وقع حتى بعد الـ retries، flaky = وقع وبعدين نجح في retry)
+const byStatus = { unexpected: [], flaky: [], expected: [], skipped: [] };
 const walk = (suite, titles = []) => {
   const path = suite.title ? [...titles, suite.title] : titles;
   for (const spec of suite.specs || []) {
     for (const t of spec.tests || []) {
-      if (t.status !== 'unexpected') continue;
       const bug = (spec.tags || []).includes('bug') || /@bug/.test([...path, spec.title].join(' '));
-      failed.push({ file: spec.file, title: [...path.slice(1), spec.title].join(' › '), project: t.projectName, bug });
+      const ms = (t.results || []).reduce((sum, r) => sum + (r.duration || 0), 0);
+      (byStatus[t.status] || byStatus.expected).push({
+        file: spec.file, title: [...path.slice(1), spec.title].join(' › '), project: t.projectName, bug, ms,
+      });
     }
   }
   for (const child of suite.suites || []) walk(child, path);
 };
 for (const suite of report.suites || []) walk(suite);
 
-const icon = s.unexpected ? '❌' : '✅';
+const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
+const table = (tests) => [
+  '| Test | File | Browser | Time |',
+  '|---|---|---|---|',
+  ...tests.map((t) => `| ${t.bug ? '🐞 ' : ''}${t.title.replace(/\|/g, '\\|')} | \`${t.file}\` | ${t.project} | ${seconds(t.ms)} |`),
+];
+// قايمة مقفولة بتتفتح بدوسة (عشان الـ regression فيه مئات التستات)
+const collapsible = (label, tests) => (tests.length
+  ? ['<details>', `<summary>${label} (${tests.length})</summary>`, '', ...table(tests), '', '</details>', '']
+  : []);
+
+const failed = byStatus.unexpected;
+const icon = failed.length ? '❌' : '✅';
 const lines = [
   `### ${icon} Playwright – ${process.env.SUITE || 'tests'}`,
   '',
@@ -39,13 +53,16 @@ const lines = [
   '',
 ];
 
+// اللي وقع بيفضل ظاهر على طول، والباقي في قوايم مقفولة
 if (failed.length) {
   const bugs = failed.filter((f) => f.bug).length;
-  lines.push(`**Failed tests** (${failed.length}${bugs ? `, ${bugs} of them known bugs 🐞` : ''}):`, '');
-  lines.push('| Test | File | Browser |', '|---|---|---|');
-  for (const f of failed) lines.push(`| ${f.bug ? '🐞 ' : ''}${f.title.replace(/\|/g, '\\|')} | \`${f.file}\` | ${f.project} |`);
-  lines.push('');
+  lines.push(`**❌ Failed tests** (${failed.length}${bugs ? `, ${bugs} of them known bugs 🐞` : ''}):`, '', ...table(failed), '');
 }
+lines.push(
+  ...collapsible('⚠️ Flaky tests – failed first, passed on retry', byStatus.flaky),
+  ...collapsible('✅ Passed tests', byStatus.expected),
+  ...collapsible('⏭️ Skipped tests', byStatus.skipped),
+);
 
 lines.push('Full report (screenshots / video / trace): **Artifacts** at the bottom of this page.');
 console.log(lines.join('\n'));
