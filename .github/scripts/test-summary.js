@@ -14,6 +14,15 @@ const report = JSON.parse(fs.readFileSync(file, 'utf8'));
 const s = report.stats || {};
 const minutes = Math.round((s.duration || 0) / 60000);
 
+// الـ console.log بتاع التست (نفس اللي بيتطبع في التيرمنال) – لو اتعمله retry كل محاولة بعنوانها
+const ANSI = /\x1b\[[0-9;]*m/g;
+const outputOf = (results) => results.map((r, i) => {
+  const text = [...(r.stdout || []), ...(r.stderr || [])]
+    .map((o) => o.text ?? Buffer.from(o.buffer || '', 'base64').toString('utf8'))
+    .join('').replace(ANSI, '').trim();
+  return text && (results.length > 1 ? `── Attempt ${i + 1} ──\n${text}` : text);
+}).filter(Boolean).join('\n\n');
+
 // كل التستات مقسّمة حسب النتيجة (failed = وقع حتى بعد الـ retries، flaky = وقع وبعدين نجح في retry)
 const byStatus = { unexpected: [], flaky: [], expected: [], skipped: [] };
 const walk = (suite, titles = []) => {
@@ -24,6 +33,7 @@ const walk = (suite, titles = []) => {
       const ms = (t.results || []).reduce((sum, r) => sum + (r.duration || 0), 0);
       (byStatus[t.status] || byStatus.expected).push({
         file: spec.file, title: [...path.slice(1), spec.title].join(' › '), project: t.projectName, bug, ms,
+        output: outputOf(t.results || []),
       });
     }
   }
@@ -70,6 +80,28 @@ lines.push(
   ...collapsible('✅ Passed tests', byStatus.expected),
   ...collapsible('⏭️ Skipped tests', byStatus.skipped),
 );
+
+// 🖨️ الداتا اللي التستات طبعتها – كل تست في قايمة مقفولة (اللي وقع الأول)
+// الـ summary حده 1MB ➜ كل تست بياخد لحد 20KB والمجموع لحد 600KB
+const PER_TEST = 20_000;
+const TOTAL = 600_000;
+const withOutput = [...failed, ...byStatus.flaky, ...byStatus.expected].filter((t) => t.output);
+if (withOutput.length) {
+  const icons = new Map([...failed.map((t) => [t, '❌']), ...byStatus.flaky.map((t) => [t, '⚠️'])]);
+  lines.push('<details>', `<summary>🖨️ Test output – console.log (${withOutput.length})</summary>`, '');
+  let used = 0;
+  for (const t of withOutput) {
+    let text = t.output.length > PER_TEST ? `${t.output.slice(0, PER_TEST)}\n… (cut – full output in the job log)` : t.output;
+    if (used + text.length > TOTAL) {
+      lines.push('', '_… the rest is cut (summary size limit) – open the **Run Playwright tests** step in the job log to see all of it._', '');
+      break;
+    }
+    used += text.length;
+    text = text.replace(/```/g, "'''");
+    lines.push('<details>', `<summary>${icons.get(t) || '✅'} ${t.title.replace(/</g, '&lt;')} <code>${t.file}</code> (${t.project})</summary>`, '', '```text', text, '```', '', '</details>', '');
+  }
+  lines.push('</details>', '');
+}
 
 lines.push('Full report (screenshots / video / trace): **Artifacts** at the bottom of this page.');
 console.log(lines.join('\n'));
