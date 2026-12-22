@@ -6,7 +6,7 @@ const fs = require('fs');
 
 const file = process.argv[2] || 'ci-results/results.json';
 if (!fs.existsSync(file)) {
-  console.log(`### ⚠️ No test results\n\n\`${file}\` was not created (the run probably stopped before the tests started).`);
+  console.log(`### ⚠️ No test results\n\nThe run stopped before the tests started. See **Annotations** below for the reason.`);
   process.exit(0);
 }
 
@@ -41,6 +41,13 @@ const table = (tests) => [
 const collapsible = (label, tests) => (tests.length
   ? ['<details>', `<summary>${label} (${tests.length})</summary>`, '', ...table(tests), '', '</details>', '']
   : []);
+
+// مفيش ولا تست اتشغل (مثلًا suite = smoke على ملف مش عليه @smoke) ➜ مش نجاح
+const total = Object.values(byStatus).reduce((n, list) => n + list.length, 0);
+if (!total) {
+  console.log(`### ⚠️ Playwright – ${process.env.SUITE || 'tests'}: no tests ran\n\nNo test matched this run. See **Annotations** below for the reason.`);
+  process.exit(0);
+}
 
 const failed = byStatus.unexpected;
 const icon = failed.length ? '❌' : '✅';
